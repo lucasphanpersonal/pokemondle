@@ -1,13 +1,13 @@
 import { useId, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type RefObject } from 'react'
 import { PARTY_CONFIG } from '../../config/partyConfig.ts'
-import { backspaceBox, boxesFrom, fullCode, hasRefusedLetter, pasteIntoBoxes, typeIntoBox, type BoxesChange } from '../codeBoxes.ts'
+import { codeFromText, fullCode, hasRefusedLetter, pasteReplacesCode } from '../codeInput.ts'
 import { loadNickname, NICKNAME_MAX, nicknameError, normaliseNickname, saveNickname } from '../nickname.ts'
 
 /**
  * The Party start screen: pick a nickname, then host a room or join one by its 4-letter code.
  *
  * Props (presentational: the room connection lives in the caller):
- * - `initialCode`: a valid code from the address (an invite link, /party/#KPZW). It fills the letter boxes and makes
+ * - `initialCode`: a valid code from the address (an invite link, /party/#KPZW). It fills the room code box and makes
  *   Join the main (red) action, with Host a room white below it.
  * - `busy`: a host or join request is on its way; the buttons are disabled and the pressed one says so.
  * - `error`: the last refusal in words ("That room is full."), shown above the buttons.
@@ -31,18 +31,18 @@ export function StartScreen({ initialCode, busy, error, onHost, onJoin, headingR
   const [name, setName] = useState(loadNickname)
   // The name's problem shows once the player tries to go on, or straight away for a character a name can't hold.
   const [nameTried, setNameTried] = useState(false)
-  const [boxes, setBoxes] = useState(() => boxesFrom(initialCode))
+  const [codeText, setCodeText] = useState(() => codeFromText(initialCode ?? ''))
   const [codeTried, setCodeTried] = useState(false)
   const [refused, setRefused] = useState(false)
   const [pressed, setPressed] = useState<'host' | 'join' | null>(null)
   const nameRef = useRef<HTMLInputElement>(null)
-  const boxRefs = useRef<(HTMLInputElement | null)[]>([])
+  const codeRef = useRef<HTMLInputElement>(null)
   const nameId = useId()
   const codeId = useId()
 
   const nameProblem = nicknameError(name)
   const shownNameProblem = nameTried || (name.trim() !== '' && nameProblem !== 'Type a name first.') ? nameProblem : null
-  const code = fullCode(boxes)
+  const code = fullCode(codeText)
   const codeProblem = codeTried && !code ? `Type all ${PARTY_CONFIG.roomCodeLength} letters of the room code.` : null
   const codeHint = refused ? 'Room codes have no vowels and no L.' : null
   const joinFirst = initialCode !== undefined
@@ -70,7 +70,7 @@ export function StartScreen({ initialCode, busy, error, onHost, onJoin, headingR
     const nickname = checkName()
     if (!nickname) return
     if (!code) {
-      boxRefs.current[boxes.findIndex((b) => b === '')]?.focus()
+      codeRef.current?.focus()
       return
     }
     setPressed('join')
@@ -85,32 +85,18 @@ export function StartScreen({ initialCode, busy, error, onHost, onJoin, headingR
     else host()
   }
 
-  const apply = (change: BoxesChange, typed?: string) => {
-    setBoxes(change.boxes)
-    setRefused(typed !== undefined && hasRefusedLetter(typed))
-    boxRefs.current[change.focus]?.focus()
+  // Typing: upper case, only the 20 code letters, at most 4 (the box says why a vowel or L didn't go in).
+  const setCode = (text: string) => {
+    setCodeText(codeFromText(text))
+    setRefused(hasRefusedLetter(text))
   }
 
-  const onBoxKey = (i: number) => (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Backspace') {
-      e.preventDefault()
-      apply(backspaceBox(boxes, i))
-    } else if (e.key === 'ArrowLeft' && i > 0) {
-      e.preventDefault()
-      boxRefs.current[i - 1]?.focus()
-    } else if (e.key === 'ArrowRight' && i < boxes.length - 1) {
-      e.preventDefault()
-      boxRefs.current[i + 1]?.focus()
-    } else if (e.key === 'Enter') {
-      e.preventDefault()
-      if (!busy) join()
-    }
-  }
-
-  const onBoxPaste = (i: number) => (e: ClipboardEvent<HTMLInputElement>) => {
-    e.preventDefault()
+  // A pasted invite link or whole code replaces what's in the box; a piece of a code goes in at the caret as usual.
+  const onCodePaste = (e: ClipboardEvent<HTMLInputElement>) => {
     const text = e.clipboardData.getData('text')
-    apply(pasteIntoBoxes(boxes, i, text), text)
+    if (!pasteReplacesCode(text)) return
+    e.preventDefault()
+    setCode(text)
   }
 
   // The refusal shows beside the button that asked (Join's, or Host's: also the place for any other error).
@@ -134,38 +120,40 @@ export function StartScreen({ initialCode, busy, error, onHost, onJoin, headingR
 
   const joinGroup = (
     <div className="flex flex-col gap-1.5 sm:gap-2">
-      <p id={codeId} className="tx-10 leading-5">
+      <label htmlFor={codeId} className="tx-10 leading-5">
         {joinFirst ? 'Room code' : "Or join a friend's room"}
-      </p>
-      <div role="group" aria-labelledby={codeId} className="flex gap-1.5 sm:gap-2" data-testid="party-code-boxes">
-        {boxes.map((letter, i) => (
-          <input
-            key={i}
-            ref={(el) => {
-              boxRefs.current[i] = el
-            }}
-            type="text"
-            inputMode="text"
-            autoCapitalize="characters"
-            autoComplete="off"
-            autoCorrect="off"
-            spellCheck={false}
-            enterKeyHint={i === boxes.length - 1 ? 'go' : 'next'}
-            aria-label={`Letter ${i + 1} of ${boxes.length}`}
-            aria-invalid={codeProblem !== null && letter === ''}
-            value={letter}
-            disabled={busy}
-            onFocus={(e) => e.target.select()}
-            onChange={(e) => apply(typeIntoBox(boxes, i, e.target.value), e.target.value)}
-            onKeyDown={onBoxKey(i)}
-            onPaste={onBoxPaste(i)}
-            // 16px stops iOS Safari zooming into the field; the focused box turns light blue (the caret shows too).
-            className="ds-box h-11 w-11 shrink-0 p-0 text-center text-base uppercase outline-none [filter:none] focus:bg-ds-sky-bottom disabled:opacity-40"
-          />
-        ))}
+      </label>
+      {/* The name box's look, with the code centred in it. */}
+      <div className="ds-box flex items-center p-2 [filter:none]">
+        <input
+          ref={codeRef}
+          id={codeId}
+          type="text"
+          inputMode="text"
+          autoCapitalize="characters"
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="go"
+          maxLength={PARTY_CONFIG.roomCodeLength}
+          value={codeText}
+          disabled={busy}
+          placeholder="Room code"
+          aria-invalid={codeProblem !== null}
+          aria-describedby={codeProblem ?? codeHint ? `${codeId}-note` : undefined}
+          data-testid="party-code"
+          onChange={(e) => setCode(e.target.value)}
+          onPaste={onCodePaste}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return
+            e.preventDefault()
+            if (!busy) join()
+          }}
+          className="min-h-11 min-w-0 flex-1 bg-transparent text-center text-base uppercase outline-none placeholder:text-[11px] placeholder:normal-case placeholder:text-ds-frame sm:text-xs"
+        />
       </div>
       {(codeProblem ?? codeHint) && (
-        <p role="alert" className="tx-9 leading-4 text-ds-red-dark">
+        <p id={`${codeId}-note`} role="alert" className="tx-9 leading-4 text-ds-red-dark">
           {codeProblem ?? codeHint}
         </p>
       )}
