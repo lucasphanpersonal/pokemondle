@@ -37,7 +37,7 @@ export function PartyHelpModal({ onClose }: PartyHelpModalProps) {
         <Rule title="Host or join">
           <p>
             One player types a name and taps <strong>Host a room</strong>. The room gets a 4-letter code. Friends open the
-            invite link the host copies for them, or come to this page and type the code in the four boxes, then pick a
+            invite link the host copies for them, or come to this page and type the code in the room code box, then pick a
             name and tap <strong>Join</strong>.
           </p>
           <p className="mt-2">

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 
 // The Party page (/party/, a second Vite entry): loads on its own, stays out of search results, and routes the room
 // code in the address. Runs at 390px (phone) and 1280px (desktop); see playwright.config.ts.
@@ -34,48 +34,59 @@ test('opens and closes Party Help', async ({ page }) => {
   await expect(dialog).toHaveCount(0)
 })
 
-test('an invite link fills the code boxes and makes Join the main action', async ({ page }) => {
+test('an invite link fills the code box and makes Join the main action', async ({ page }) => {
   await page.goto('/party/#kpzw')
   await expect(page.locator('[data-screen="start"]')).toBeVisible()
   // The address is tidied to upper case.
   await expect.poll(() => page.evaluate(() => location.hash)).toBe('#KPZW')
   await expect(page).toHaveTitle('Room KPZW · Pokémondle Party')
-  const boxes = page.getByTestId('party-code-boxes').locator('input')
-  await expect(boxes).toHaveCount(4)
-  for (const [i, letter] of ['K', 'P', 'Z', 'W'].entries()) await expect(boxes.nth(i)).toHaveValue(letter)
+  const code = page.getByLabel('Room code')
+  await expect(code).toHaveValue('KPZW')
   // One red action: Join here, Host a room turns white.
   await expect(page.getByRole('button', { name: 'Join' })).toHaveClass(/bevel-red/)
   await expect(page.getByRole('button', { name: 'Host a room' })).toHaveClass(/bevel-paper/)
 
-  // A new hash (another invite link) fills the boxes with that code.
+  // A new hash (another invite link) fills the box with that code.
   await page.evaluate(() => (location.hash = '#BCDF'))
-  await expect(boxes.nth(0)).toHaveValue('B')
-  await expect(boxes.nth(3)).toHaveValue('F')
+  await expect(page.getByLabel('Room code')).toHaveValue('BCDF')
 })
 
-test('the code boxes take only code letters, advance, go back and accept a pasted link', async ({ page }) => {
+test('the code box takes only code letters, upper-cased, and accepts a pasted link', async ({ page }) => {
   await page.goto('/party/')
   await expect(page.getByRole('button', { name: 'Host a room' })).toHaveClass(/bevel-red/)
-  const boxes = page.getByTestId('party-code-boxes').locator('input')
-  await boxes.nth(0).click()
-  await page.keyboard.type('ka')
-  await expect(boxes.nth(0)).toHaveValue('K')
-  await expect(boxes.nth(1)).toHaveValue('')
-  await expect(page.getByText('Room codes have no vowels and no L.')).toBeVisible()
-  await page.keyboard.type('P')
-  await expect(boxes.nth(1)).toHaveValue('P')
-  await expect(boxes.nth(2)).toBeFocused()
-  await page.keyboard.press('Backspace')
-  await expect(boxes.nth(1)).toHaveValue('')
-  await expect(boxes.nth(1)).toBeFocused()
+  const code = page.getByLabel("Or join a friend's room")
+  await expect(code).toHaveAttribute('autocapitalize', 'characters')
+  await expect(code).toHaveAttribute('maxlength', '4')
+  // As wide as the name box and the buttons.
+  const width = async (l: Locator) => (await l.boundingBox())!.width
+  const frame = code.locator('xpath=..')
+  expect(await width(frame)).toBe(await width(page.getByLabel('Your name').locator('xpath=..')))
+  expect(await width(frame)).toBe(await width(page.getByRole('button', { name: 'Join' })))
+  expect(await code.evaluate((el) => getComputedStyle(el).textAlign)).toBe('center')
 
-  // Pasting an invite link fills all four.
+  await code.click()
+  await page.keyboard.type('ka')
+  await expect(code).toHaveValue('K')
+  await expect(page.getByText('Room codes have no vowels and no L.')).toBeVisible()
+  await page.keyboard.type('p')
+  await expect(code).toHaveValue('KP')
+  await page.keyboard.press('Backspace')
+  await expect(code).toHaveValue('K')
+
+  // Pasting an invite link replaces what was there with its code.
   await page.evaluate(() => {
     const data = new DataTransfer()
     data.setData('text', 'https://pokemondle.io/party/#VWXY')
     document.activeElement!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
   })
-  for (const [i, letter] of ['V', 'W', 'X', 'Y'].entries()) await expect(boxes.nth(i)).toHaveValue(letter)
+  await expect(code).toHaveValue('VWXY')
+
+  // Enter with a part code says what's missing.
+  await page.getByLabel('Your name').fill('Ash')
+  await code.fill('KP')
+  await code.press('Enter')
+  await expect(page.getByText('Type all 4 letters of the room code.')).toBeVisible()
+  await expect(code).toHaveAttribute('aria-invalid', 'true')
 })
 
 test('the nickname is checked before hosting', async ({ page }) => {
@@ -113,8 +124,7 @@ test('hosting while the server is unreachable says so and stays on the start scr
 
 test('an invite link with no saved seat fills the code and joining while offline says so', async ({ page }) => {
   await page.goto('/party/#KPZW')
-  const boxes = page.getByTestId('party-code-boxes').locator('input')
-  for (const [i, letter] of ['K', 'P', 'Z', 'W'].entries()) await expect(boxes.nth(i)).toHaveValue(letter)
+  await expect(page.getByLabel('Room code')).toHaveValue('KPZW')
   await page.getByLabel('Your name').fill('Misty')
   await page.getByRole('button', { name: 'Join' }).click()
   await expect(page.getByTestId('party-start-error')).toContainText("Can't reach the party server right now.")
