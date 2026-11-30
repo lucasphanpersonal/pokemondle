@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState, type RefObject } from 'react'
+import { Modal } from '../../components/Modal.tsx'
 import { ResultMark } from '../../components/ResultMark.tsx'
 import { SearchBar } from '../../components/SearchBar.tsx'
 import { SpriteImg } from '../../components/SpriteImg.tsx'
@@ -132,6 +133,9 @@ export function GameScreen({ view, onAnswer, onLeave, onTimeUp, busy, error, hea
     [view.players, view.turnPlayerId, view.meId, view.startLives],
   )
   const expired = useExpired(turnKey, view.deadlineAt)
+  // Leaving mid-game can't be undone, so a player still in asks first (one stray tap on a phone shouldn't end their game).
+  const [askLeave, setAskLeave] = useState(false)
+  const stillIn = rail.some((p) => p.isMe && !p.out)
 
   // A new answer at the top of the list chimes (not the ones already there when the screen opened).
   const topAnswer = view.answers[0]?.id
@@ -277,7 +281,7 @@ export function GameScreen({ view, onAnswer, onLeave, onTimeUp, busy, error, hea
           )}
           <button
             type="button"
-            onClick={onLeave}
+            onClick={stillIn ? () => setAskLeave(true) : onLeave}
             disabled={busy}
             className="ds-button bevel-paper h-11 w-full px-3 text-[10px] text-ds-ink disabled:opacity-40"
           >
@@ -285,6 +289,28 @@ export function GameScreen({ view, onAnswer, onLeave, onTimeUp, busy, error, hea
           </button>
         </div>
       </div>
+      {askLeave && (
+        <Modal title="Leave the game?" onClose={() => setAskLeave(false)}>
+          <div className="flex flex-col gap-4 tx-10 leading-5">
+            <p>You'll be out of this game and can't rejoin it. The others play on without you.</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setAskLeave(false)} className="ds-button bevel-paper h-11 px-3 text-[10px]">
+                Stay
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAskLeave(false)
+                  onLeave()
+                }}
+                className="ds-button bevel-red h-11 px-3 text-[10px] text-ds-paper"
+              >
+                Leave
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { breakable, lineChars, longestPiece, longestWord } from './tileText'
+import { breakable, keepNamesWhole, lineChars, longestPiece, longestWord } from './tileText'
 
 describe('tile text helpers', () => {
   it('finds the longest word across parts, ignoring soft hyphens', () => {
@@ -50,5 +50,12 @@ describe('abilityColumnFit', () => {
       expect(col.piece).toBeGreaterThanOrEqual(own.piece)
     }
     expect(abilityColumnFit([], [])).toEqual({ chars: 1, piece: 1 })
+  })
+})
+
+describe('keepNamesWhole', () => {
+  it('joins the words of each name and keeps the breaks after commas', () => {
+    expect(keepNamesWhole('Gluttony, Hustle, Thick Fat')).toBe('Gluttony, Hustle, Thick Fat')
+    expect(keepNamesWhole('Water 1, Field')).toBe('Water 1, Field')
   })
 })

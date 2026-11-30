@@ -1,12 +1,13 @@
 /**
  * Grid span (of 12) for the i-th of the seven small tiles on a phone card, shared with the key above
  * the cards: three wider tiles on top (Type 1, Type 2, Height), then a row of four. With Larger text
- * on screens under 640 px, four tiles are too narrow for the bigger text, so they go in rows of three
- * and the last tile stretches across the card.
+ * on screens under 640 px, and on any phone under 340 px, four tiles are too narrow for their words ("Purple" broke
+ * mid-word at 320 px), so they go in rows of three and the last tile (Form) stretches across the card (the rows3
+ * variant in index.css).
  */
 export function cardTileSpan(i: number): string {
   const normal = i < 3 ? 'col-span-4' : 'col-span-3'
-  const big = i < 6 ? 'big:max-sm:col-span-4' : 'big:max-sm:col-span-12'
+  const big = i < 6 ? 'rows3:col-span-4' : 'rows3:col-span-12'
   return `${normal} ${big}`
 }
 

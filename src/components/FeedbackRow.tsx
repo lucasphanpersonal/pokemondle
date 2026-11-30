@@ -12,7 +12,7 @@ import { formatDex } from '../lib/dexEntry'
 import { iconSources } from '../lib/pokedex'
 import { SpriteImg } from './SpriteImg'
 import { cardTileSpan, TWO_UP, type CardLayout } from '../lib/cardLayout'
-import { abilityFit, breakable, lineChars, longestPiece, longestWord, type Fit } from '../lib/tileText'
+import { abilityFit, breakable, keepNamesWhole, lineChars, longestPiece, longestWord, type Fit } from '../lib/tileText'
 import type { Pokemon } from '../types/pokemon'
 import { ResultMark } from './ResultMark'
 
@@ -166,8 +166,8 @@ export function GuessCard({ guess, feedback, animate, cards = 'normal' }: Feedba
         <span className="sr-only">{label}: </span>
         <span className="fit">
           {label === 'Form' && (
-            // With Larger text under 640px the Form tile has a full-width row of its own, so it labels itself like the strips below (the key leaves it out).
-            <span aria-hidden className="hidden big:max-sm:inline">
+            // In rows of three (Larger text under 640px, or any phone under 340px) the Form tile has a full-width row of its own, so it labels itself like the strips below (the key leaves it out).
+            <span aria-hidden className="hidden rows3:inline">
               Form:{' '}
             </span>
           )}
@@ -195,7 +195,7 @@ export function GuessCard({ guess, feedback, animate, cards = 'normal' }: Feedba
         data-result={egg.result}
       >
         <Mark result={egg.result} />
-        <span className="[overflow-wrap:anywhere] [hyphens:manual]">Egg Group: {egg.content}</span>
+        <span className="[overflow-wrap:anywhere] [hyphens:manual]">Egg Group: {keepNamesWhole(breakable(guess.eggGroups.join(', ')))}</span>
         <span className="sr-only">, {LABEL[egg.result]}</span>
       </div>
       <div
@@ -204,7 +204,7 @@ export function GuessCard({ guess, feedback, animate, cards = 'normal' }: Feedba
         data-result={ability.result}
       >
         <Mark result={ability.result} />
-        <span className="[overflow-wrap:anywhere]">Ability: {ability.content}</span>
+        <span className="[overflow-wrap:anywhere]">Ability: {keepNamesWhole(breakable(abilityCellText(guess, feedback.ability)))}</span>
         <span className="sr-only">, {LABEL[ability.result]}</span>
       </div>
     </li>
