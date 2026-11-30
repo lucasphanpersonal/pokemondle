@@ -227,7 +227,7 @@ export default function App() {
           onClose={() => setDismissedResult(gameId)}
           onHistory={() => setShowHistory(true)}
           onNewGame={mode === 'endless' ? game.startNewEndlessGame : undefined}
-          // A finished Daily's next step: switch to Endless (its result stays closed if you come back to Daily).
+          // A finished Daily's next step: switch to Endless, closing the Daily result (like ✕; See results reopens it).
           onPlayEndless={
             mode === 'daily'
               ? () => {

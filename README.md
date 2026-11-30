@@ -263,7 +263,7 @@ supabase/migrations/20261128160000_party_deck_off_realtime.sql  Party: the dealt
   the share who used the Gen hint, a line with how you rank (not after a give up), and a small guesses histogram, or "You're the first to solve today's
   Pokémon!" when nobody else has yet (see [Public daily stats](#public-daily-stats)). Endless shows a **New Pokémon** button instead.
   A white **History** button sits on the result screen in both modes, beside a red main action: **New Pokémon** in
-  Endless, **Play Endless** on the Daily (switches to Endless and keeps the Daily result closed, with focus on the
+  Endless, **Play Endless** on the Daily (closes the Daily result as ✕ would and switches to Endless, with focus on the
   Endless toggle). Under 360 px the two buttons stack at full width.
 - **After the game**: once the last tile flips, the guess box keeps its "You got it!" (or "It got away!") text and
   a red **See results** takes the Guess button's place, reopening the result screen after it has been closed. In
