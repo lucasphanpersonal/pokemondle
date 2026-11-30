@@ -136,8 +136,11 @@ export function GuessGrid({ guesses, feedback }: GuessGridProps) {
             Phrased as a sentence it wrapped unevenly on narrow phones.
           */}
           <div className={`grid gap-x-3 ${twoUp.grid}`}>
-            {/* From 720px wide (iPad portrait; 900px with Larger text) the cards sit two to a row, each with its own copy of the key. */}
-            {[0, 1].map((copy) => (
+            {/*
+              From 720px wide (iPad portrait; 900px with Larger text) the cards sit two to a row, each with its own copy of
+              the key. The second copy waits for a second card: over an empty column it read as a doubled, broken header.
+            */}
+            {(guesses.length > 1 ? [0, 1] : [0]).map((copy) => (
               <div
                 key={copy}
                 aria-hidden
