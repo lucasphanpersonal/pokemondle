@@ -227,6 +227,18 @@ export default function App() {
           onClose={() => setDismissedResult(gameId)}
           onHistory={() => setShowHistory(true)}
           onNewGame={mode === 'endless' ? game.startNewEndlessGame : undefined}
+          // A finished Daily's next step: switch to Endless, closing the Daily result (like ✕; See results reopens it).
+          onPlayEndless={
+            mode === 'daily'
+              ? () => {
+                  setDismissedResult(gameId)
+                  setMode('endless')
+                  // Focus would fall back to the page once the dialog closes: put it on the Endless toggle, as the header
+                  // does, so keyboard players stay oriented (not the search box, which would pop a phone's keyboard).
+                  requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-mode="endless"]')?.focus())
+                }
+              : undefined
+          }
         />
       )}
       {capture && <CaptureScene key={capture.gameId} kind={capture.kind} pokemon={capture.pokemon} onDone={endCapture} />}

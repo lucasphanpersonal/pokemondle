@@ -151,6 +151,9 @@ supabase/migrations/20261128160000_party_deck_off_realtime.sql  Party: the dealt
 
 - **Daily**: everyone gets the same Pokémon on the same calendar day (local time), picked by hashing the date
   with each Pokémon's id. **Endless**: a new random Pokémon on demand. Each mode keeps its own saved game.
+- **How to play** (the header's ? button, opened once by itself on a first visit) starts with a worked example: a real
+  guess card, drawn by the board's own `GuessCard`, for Bulbasaur against the answer Bellossom, which shows a match, a
+  miss, ▼, ▲, a partly shared Egg Group and a shared ability, with one line explaining it. The rules follow.
 - **No guess limit**: a game ends when you guess the answer. The search box only accepts Pokémon picked from
   its suggestions; already guessed Pokémon are hidden from them. Matching ignores case, accents, punctuation and spaces ("flabebe" finds Flabébé, "farfetchd" finds Farfetch'd, "hooh" finds Ho-Oh, "typenull" finds Type: Null), and ♀/♂ can be typed as f/m ("nidoran f").
   Typing the full name of a Pokémon you already guessed and pressing Enter says "You already guessed …" instead of guessing
@@ -259,7 +262,9 @@ supabase/migrations/20261128160000_party_deck_off_realtime.sql  Party: the dealt
   Daily it always shows **Today's stats**: boxes for players who solved it, the average guesses, how many gave up and
   the share who used the Gen hint, a line with how you rank (not after a give up), and a small guesses histogram, or "You're the first to solve today's
   Pokémon!" when nobody else has yet (see [Public daily stats](#public-daily-stats)). Endless shows a **New Pokémon** button instead.
-  A white **History** button sits on the result screen in both modes (beside **New Pokémon** in Endless).
+  A white **History** button sits on the result screen in both modes, beside a red main action: **New Pokémon** in
+  Endless, **Play Endless** on the Daily (closes the Daily result as ✕ would and switches to Endless, with focus on the
+  Endless toggle). Under 360 px the two buttons stack at full width.
 - **After the game**: once the last tile flips, the guess box keeps its "You got it!" (or "It got away!") text and
   a red **See results** takes the Guess button's place, reopening the result screen after it has been closed. In
   Endless a red **New Pokémon** joins it and See results turns white (one red main action); on phones the two buttons
