@@ -22,6 +22,8 @@ interface SearchBarProps {
   focusWhenEnabled?: boolean
   /** Play the select sound on an accepted pick (default). Party plays its own sounds instead. */
   pickSound?: boolean
+  /** The empty box's prompt (default "Who's that Pokémon?"; Party asks for an answer instead). */
+  placeholder?: string
 }
 
 const MAX_SUGGESTIONS = 8
@@ -31,7 +33,7 @@ const MAX_SUGGESTIONS = 8
  * can be submitted. Keyboard: type, ↑/↓ to move, Enter to guess, Esc to close.
  * Touch: tap a suggestion.
  */
-export function SearchBar({ pokedex, guessedIds, onGuess, disabled, doneText = 'You got it!', doneAction, doneWide, focusWhenEnabled, pickSound = true }: SearchBarProps) {
+export function SearchBar({ pokedex, guessedIds, onGuess, disabled, doneText = 'You got it!', doneAction, doneWide, focusWhenEnabled, pickSound = true, placeholder = "Who's that Pokémon?" }: SearchBarProps) {
   const done = disabled && !!doneAction
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -126,7 +128,7 @@ export function SearchBar({ pokedex, guessedIds, onGuess, disabled, doneText = '
           enterKeyHint="go"
           value={query}
           disabled={disabled}
-          placeholder={disabled ? doneText : "Who's that Pokémon?"}
+          placeholder={disabled ? doneText : placeholder}
           onChange={(e) => {
             playSound('type', Math.floor(Math.random() * 3))
             setQuery(e.target.value)

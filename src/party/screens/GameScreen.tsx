@@ -262,6 +262,8 @@ export function GameScreen({ view, onAnswer, onLeave, onTimeUp, busy, error, hea
               doneText={turn.mine ? (expired ? 'Time’s up!' : 'Sending…') : turn.waiting}
               focusWhenEnabled
               pickSound={false}
+              // Not "Who's that Pokémon?": nothing is hidden here, the player names any Pokémon that fits the category.
+              placeholder="Name a Pokémon!"
             />
           </div>
           {/* The reason shows for WRONG_MS, then the line goes (the live region stays for the next one). */}

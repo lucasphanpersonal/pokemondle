@@ -45,9 +45,9 @@ mock out.
 The **game screen** (`screens/GameScreen.tsx`, driven by `GameView` in `types.ts`) shows the player rail in turn order
 (starter sprite, name, pixel hearts for lives with the count for screen readers; the player whose turn it is is pressed in
 and carries the timer, out players are greyed with ✕ OUT; it scrolls sideways on phones and keeps the active player in
-view), the category card (round, tier and "N left", each part as a chip: types drawn like the Type tracker's labels,
+view; when it overflows, the edge with more players past it fades out (a scroll-driven mask in `party.css`, none in browsers without scroll timelines)), the category card (round, tier and "N left", each part as a chip: types drawn like the Type tracker's labels,
 white chips for Stage, Gen, colour (with a swatch), ability, size and form), a text box with the turn ("Your turn! Name a
-Fire type, Stage 2!" or "Misty's turn: …"), the shared search box (live and focused only on your turn, reading "Misty is
+Fire type, Stage 2!" or "Misty's turn: …"), the shared search box (live and focused only on your turn, where it prompts "Name a Pokémon!", reading "Misty is
 thinking…" otherwise; its suggestions are never filtered), this round's answers, newest on top, and Leave (a player still
 in the game is asked first, "Leave the game?", since leaving takes them out for good). The timer is an
 original pixel-art fuse bomb drawn in code (`fuseArt.ts`, like the Poké Ball): its fuse burns down with the seconds, a
