@@ -131,7 +131,7 @@ src/hooks/useRevealEffects.ts  flip-reveal hold, tick sounds, the catch/escape s
 src/components/CaptureScene.tsx  the Poké Ball catch (win) and escape (give up) animation; timings in src/lib/capture.ts
 src/hooks/useMediaQuery.ts     live CSS media-query match (GuessGrid picks table or cards with it)
 src/hooks/useTypeNotes.ts     the Type tracker's marks for the game on screen; the rules (types, colours, per-game reset) are in src/lib/typeNotes.ts (pure, tested)
-src/lib/                      dataset + search, Pokédex entry fetch (dexEntry.ts), comparison, daily seed, game rules, Endless Gen filter (gens.ts), sound, storage, display settings (display.ts: CRT, Larger text), tile text fitting (tileText.ts), phone card layout (cardLayout.ts), side panel open state (sidePanel.ts)
+src/lib/                      dataset + search, Pokédex entry fetch (dexEntry.ts), comparison, daily seed, game rules, Endless Gen filter (gens.ts), sound, storage, display settings (display.ts: CRT, Larger text), tile text fitting (tileText.ts), phone card layout (cardLayout.ts)
 src/config/gameConfig.ts      game settings, including which form categories are enabled
 src/config/uiConfig.ts        tile animation timing
 src/config/partyConfig.ts     Party mode numbers: tiers, seconds per turn, lives, pool rules, grace, deck size, room code letters
@@ -239,12 +239,9 @@ supabase/migrations/20261128160000_party_deck_off_realtime.sql  Party: the dealt
   their letters keep design rule 4's 10 px from their edges. A tab slides out its panel to its left: the Type tracker's
   18 types in three columns with **Clear**, or the Gen hint. One panel is open at a time; the tabs stay in place and the
   open one is pressed in (design rule 2). Tapping it again, the panel's close button or Esc puts the panel away. A panel
-  isn't a dialog: the page stays usable while it is open. From 1024 px up an open panel (18.5rem wide) never covers the
-  board: the page's right padding also takes the panel's width plus a 20 px gap (`data-side-panel` on `<html>`, set by
-  `src/lib/sidePanel.ts`; `--panel-room` in `src/index.css`), so the board sits beside it. While the board is too narrow
-  for the ten-column table (under 1400 px, or 1912 px with Larger text) it shows the cards until the panel closes, and
-  with Larger text under 1216 px the cards go one per row. On phones and portrait tablets there is no room beside the
-  board, so the panel slides over it until closed.
+  isn't a dialog: the page stays usable while it is open. On every screen size an open panel (18.5rem wide from 1024 px)
+  slides over the board until closed; the board keeps its usual layout underneath (Lucas chose this, 2026-11-30, over
+  squeezing the board beside the panel, which switched the desktop table to cards and lost its column headers).
   Closed, the tabs never cover the board: wherever the screen has no spare margin beside the page, the page's right
   padding grows to the tab's width plus a 4 px gap (2 px under 360 px), `.page-gutter` and `--tab-w` in
   `src/index.css`, used by the page and the Give up footer. Only the right side grows: the tabs fill that space, so the
