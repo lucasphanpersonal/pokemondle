@@ -41,7 +41,7 @@ export function HintPanel({ state, gen, guessesLeft, onTake }: HintPanelProps) {
   if (state === 'taken') {
     return (
       <p ref={answerRef} tabIndex={-1} className="tx-10 leading-6 outline-none">
-        This Pokémon is from <strong className="font-normal">Gen {gen}</strong>!
+        This Pokémon is from <strong className="font-normal">Gen{'\u00A0'}{gen}</strong>!
       </p>
     )
   }

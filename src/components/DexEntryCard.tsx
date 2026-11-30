@@ -29,8 +29,9 @@ export function DexEntryCard({ target }: { target: Pokemon }) {
       className="w-full border-2 border-ds-frame bg-ds-paper p-3 text-left tx-9 leading-5"
     >
       <div className="flex items-baseline justify-between gap-2 border-b-2 border-dashed border-ds-frame/30 pb-1">
-        <span className="tx-10">
-          <span className="text-ds-frame">No.</span> {formatDex(target.dexNumber)}
+        <span className="shrink-0 whitespace-nowrap tx-10">
+          {/* "No. 068" as in the games' Pokédex: kept on one line, without the "#" the tiles use. */}
+          <span className="text-ds-frame">No.</span> {formatDex(target.dexNumber).replace('#', '')}
         </span>
         <span className="min-w-0 text-right [overflow-wrap:anywhere]">
           {state.status === 'ready' && state.entry.category ? state.entry.category : ''}

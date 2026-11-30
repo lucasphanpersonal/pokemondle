@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { cardTileSpan } from './cardLayout'
 
-/** Sum of spans per 12-column row, for the class prefix given ('' = normal, 'big:max-sm:'). */
+/** Sum of spans per 12-column row, for the class prefix given ('' = normal, 'rows3:'). */
 function rows(count: number, prefix: string): number[][] {
   const spans = Array.from({ length: count }, (_, i) => {
     const cls = cardTileSpan(i).split(' ').find((c) => c.startsWith(`${prefix}col-span-`))
@@ -22,6 +22,6 @@ describe('cardTileSpan', () => {
   })
 
   it('uses rows of three with Larger text on phones, filling the last row', () => {
-    expect(rows(7, 'big:max-sm:')).toEqual([[4, 4, 4], [4, 4, 4], [12]])
+    expect(rows(7, 'rows3:')).toEqual([[4, 4, 4], [4, 4, 4], [12]])
   })
 })

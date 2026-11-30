@@ -41,6 +41,14 @@ export function breakable(text: string): string {
   return text.replace(/[A-Za-z]+/g, (w) => BREAKS[w] ?? w).replace(/-(?=\p{L})/gu, `-${JOIN}`)
 }
 
+/**
+ * Keeps each name in a comma list on one line ("Thick Fat", "Water 1"): spaces inside a name become no-break spaces, so
+ * the phone card's Egg Group and Ability strips wrap only after a comma, never mid-name ("Thick / Fat").
+ */
+export function keepNamesWhole(text: string): string {
+  return text.replace(/(?<!,) /g, '\u00A0')
+}
+
 /** Length of the longest word across the given text parts (split at spaces; a trailing comma counts, as it is drawn on the same line). */
 export function longestWord(...parts: (string | number)[]): number {
   let max = 1

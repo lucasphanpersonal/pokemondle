@@ -97,6 +97,21 @@ html.big-text {
 
 /* big: styles that apply only with Larger text on. */
 @custom-variant big (&:where(.big-text, .big-text *));
+/*
+ * rows3: phone guess cards with their small tiles in rows of three (cardLayout.ts). With Larger text under 640px, and on
+ * every phone under 340px (a 320px phone's four-across tile is 39px inside its padding, too narrow for "Purple" or
+ * "Yellow" even at 7px).
+ */
+@custom-variant rows3 {
+  &:where(.big-text, .big-text *) {
+    @media (width < 40rem) {
+      @slot;
+    }
+  }
+  @media (width < 340px) {
+    @slot;
+  }
+}
 
 @utility tx-* {
   font-size: calc(--value(integer) * 1px * var(--ts));

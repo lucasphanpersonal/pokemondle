@@ -48,7 +48,8 @@ and carries the timer, out players are greyed with ✕ OUT; it scrolls sideways 
 view), the category card (round, tier and "N left", each part as a chip: types drawn like the Type tracker's labels,
 white chips for Stage, Gen, colour (with a swatch), ability, size and form), a text box with the turn ("Your turn! Name a
 Fire type, Stage 2!" or "Misty's turn: …"), the shared search box (live and focused only on your turn, reading "Misty is
-thinking…" otherwise; its suggestions are never filtered) and this round's answers, newest on top. The timer is an
+thinking…" otherwise; its suggestions are never filtered), this round's answers, newest on top, and Leave (a player still
+in the game is asked first, "Leave the game?", since leaving takes them out for good). The timer is an
 original pixel-art fuse bomb drawn in code (`fuseArt.ts`, like the Poké Ball): its fuse burns down with the seconds, a
 spark crackles on the tip, and in the last 5 s it flashes white and swells; the seconds also show as a number. It sits big
 beside the text box on your turn and small in the rail otherwise. An answer is checked on the page first with the
@@ -354,7 +355,7 @@ Older plain saves are still read.
   than big ones, and in the phone card's 40 px slot a small Pokémon is drawn at exactly 1:1.
 - Phones and tablets under 1024 px (1280 px with Larger text): no sideways scrolling. Each guess is a compact card: sprite and name on top, then the
   comparison tiles in two rows (three wider tiles: Type 1, Type 2, Height; then four: Weight, Color, Evolution, Form) and full-width Egg Group and Shared Ability strips,
-  with a small key above the list laid out in the same two rows as the tiles (rows of three under 640 px with Larger text, where the Form tile gets a full-width row of its own and labels itself "Form: Base" like the strips, so the key leaves it out; `cardTileSpan` in `src/lib/cardLayout.ts` sets the spans for both). The Egg Group and Ability strips keep 18 px of padding on each side so their text never runs into the ✓/✗ corner mark. The search box uses 16 px text so iOS doesn't
+  with a small key above the list laid out in the same two rows as the tiles (rows of three under 640 px with Larger text and on any phone under 340 px, where four across would break "Purple" mid-word; there the Form tile gets a full-width row of its own and labels itself "Form: Base" like the strips, so the key leaves it out; `cardTileSpan` in `src/lib/cardLayout.ts` sets the spans for both). The Egg Group and Ability strips wrap only after a comma, never inside a name ("Thick Fat" stays whole, `keepNamesWhole` in `src/lib/tileText.ts`), and keep 18 px of padding on each side so their text never runs into the ✓/✗ corner mark. The search box uses 16 px text so iOS doesn't
   zoom, and every button and suggestion is at least 44 px tall for touch. From 720 px wide (iPad portrait; 900 px with Larger text) the cards sit two to a row,
   each column with its own key, so tablet tiles aren't stretched across the whole screen.
 - Only one of the two layouts is rendered at a time (`useMediaQuery` in GuessGrid), not both with one hidden by CSS. Rotating
