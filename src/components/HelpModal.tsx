@@ -1,6 +1,9 @@
 import { useId, useState, type ReactNode } from 'react'
 import { isBrowserDoNotTrack, isOptedOutByPlayer, setTrackingOptOut } from '../lib/analytics'
+import { compareGuess } from '../lib/compare'
 import { HINT_AFTER_GUESSES } from '../lib/game'
+import { POKEDEX } from '../lib/pokedex'
+import { GuessCard } from './FeedbackRow'
 import { PixelBulb } from './PixelBulb'
 import { DisplaySettings, FanProjectNote, PixelSwitch } from './HelpSections'
 import { ResultMark } from './ResultMark'
@@ -58,11 +61,38 @@ function StatsToggle() {
   )
 }
 
+/**
+ * A worked example at the top of Help: a real guess card, drawn exactly as on the board, so players see the tiles before
+ * reading the rules. Bulbasaur against Bellossom shows every kind of result: matches, a miss, ▼ and ▲, a partly shared
+ * Egg Group and a shared ability.
+ */
+const EXAMPLE_GUESS = POKEDEX.find((p) => p.name === 'Bulbasaur')
+const EXAMPLE_ANSWER = POKEDEX.find((p) => p.name === 'Bellossom')
+
+function ExampleGuess() {
+  if (!EXAMPLE_GUESS || !EXAMPLE_ANSWER) return null
+  return (
+    <figure className="space-y-2">
+      <figcaption>
+        Example: you guess <strong>Bulbasaur</strong> and the answer is Bellossom.
+      </figcaption>
+      <ul aria-label="Example guess" className="grid">
+        <GuessCard guess={EXAMPLE_GUESS} feedback={compareGuess(EXAMPLE_GUESS, EXAMPLE_ANSWER)} animate={false} cards="single" />
+      </ul>
+      <p className="tx-9 leading-5 text-ds-frame">
+        Grass, Green, Base and the Chlorophyll ability match. Poison is wrong. The answer is shorter and lighter (▼) and a
+        later stage (▲). It shares one Egg Group (~).
+      </p>
+    </figure>
+  )
+}
+
 export function HelpModal({ onClose }: HelpModalProps) {
   return (
     <Modal title="How to play" onClose={onClose}>
       <div className="space-y-4 tx-10 leading-5">
         <p>Guess the hidden Pokémon. Every Pokémon from Gen 1 to 9 is in, forms included, and there's no guess limit.</p>
+        <ExampleGuess />
         <ul className="space-y-2">
           <li className="flex items-center gap-2">
             <Swatch result="match"><ResultMark kind="match" className="" /></Swatch> Match

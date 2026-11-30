@@ -30,6 +30,8 @@ interface ResultModalProps {
   /** Opens History (past Dailies, streaks and Endless stats), which lives here rather than on the play page. */
   onHistory: () => void
   onNewGame?: () => void
+  /** Daily only: leaves the result for an Endless game, so a finished Daily has a next step. */
+  onPlayEndless?: () => void
 }
 
 function untilLocalMidnight(): string {
@@ -57,8 +59,8 @@ const SPARKLES = [
   { pos: 'left-4 bottom-10', delay: '0.6s', size: 'h-3 w-3' },
 ]
 
-/** End-of-game screen: the answer's artwork, guess count, streak, History, daily stats and New Pokémon. */
-export function ResultModal({ mode, target, feedback, puzzleDate, streak, bestStreak, hinted, gaveUp, shiny = false, onClose, onHistory, onNewGame }: ResultModalProps) {
+/** End-of-game screen: the answer's artwork, guess count, streak, History, daily stats, and New Pokémon (Endless) or Play Endless (Daily). */
+export function ResultModal({ mode, target, feedback, puzzleDate, streak, bestStreak, hinted, gaveUp, shiny = false, onClose, onHistory, onNewGame, onPlayEndless }: ResultModalProps) {
   const guessText = `${feedback.length} ${feedback.length === 1 ? 'guess' : 'guesses'}`
   const isShiny = shiny && !gaveUp
   // Sprite, then artwork, then the base species' (see iconSources); a shiny tries its shiny pair first.
@@ -115,13 +117,19 @@ export function ResultModal({ mode, target, feedback, puzzleDate, streak, bestSt
           </p>
         )}
 
-        <div className="flex flex-wrap justify-center gap-2">
-          <button type="button" onClick={onHistory} className="ds-button bevel-paper px-4 text-[10px]">
+        {/* Side by side; under 360px the pair can't fit one row, so each takes the full width (equal, not a ragged wrap). */}
+        <div className="flex flex-wrap justify-center gap-2 max-[359px]:w-full">
+          <button type="button" onClick={onHistory} className="ds-button bevel-paper px-4 max-[359px]:basis-full text-[10px]">
             History
           </button>
           {onNewGame && (
-            <button type="button" onClick={onNewGame} className="ds-button bevel-red px-4 text-[10px] text-ds-paper">
+            <button type="button" onClick={onNewGame} className="ds-button bevel-red px-4 max-[359px]:basis-full text-[10px] text-ds-paper">
               New Pokémon
+            </button>
+          )}
+          {onPlayEndless && (
+            <button type="button" onClick={onPlayEndless} className="ds-button bevel-red px-4 max-[359px]:basis-full text-[10px] text-ds-paper">
+              Play Endless
             </button>
           )}
         </div>
