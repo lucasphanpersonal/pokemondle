@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { setSidePanelOpen } from '../lib/sidePanel'
 import { ResultMark } from './ResultMark'
 
 export interface SideTab {
@@ -24,8 +23,8 @@ export interface SideTab {
  * out a panel to their left: the Type tracker and the Gen hint. They live off to the side so they never crowd the game.
  * One panel is open at a time. The tabs stay put while a panel is open; the open one is pressed in (design rule 2), and
  * tapping it again, the panel's close button or Esc puts the panel away. A panel isn't a dialog: the page stays usable,
- * so a player can keep guessing with it open. From 1024 px up the page moves over to make room, so the panel sits beside
- * the board (18.5rem wide); on phones and portrait tablets it slides over the board.
+ * so a player can keep guessing with it open. On every screen it slides over the board, which keeps its own layout
+ * (Lucas preferred that to squeezing the board beside the panel).
  */
 export function SideTabs({ tabs }: { tabs: readonly SideTab[] }) {
   const [openId, setOpenId] = useState<string | null>(null)
@@ -48,13 +47,6 @@ export function SideTabs({ tabs }: { tabs: readonly SideTab[] }) {
     if (id) lastOpened.current = id
     setOpenId(id)
   }
-
-  // Tell the page, so from 1024 px up it makes room for the panel beside the board (lib/sidePanel.ts).
-  const anyOpen = openId !== null
-  useEffect(() => {
-    setSidePanelOpen(anyOpen)
-    return () => setSidePanelOpen(false)
-  }, [anyOpen])
 
   useEffect(() => {
     if (!openId) return
