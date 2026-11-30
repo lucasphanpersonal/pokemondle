@@ -34,6 +34,51 @@
   overscroll-behavior-x: contain;
 }
 
+/*
+ * When the rail overflows (4+ players on a phone), the edge with more players past it fades out, so it reads as
+ * scrollable: a scroll-driven animation moves the two fade widths with the scroll position. A rail that fits has no
+ * scroll timeline, so it never fades. Browsers without scroll timelines (Firefox) just show the plain rail.
+ */
+@property --rail-fade-l {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --rail-fade-r {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes party-rail-fade {
+  from {
+    --rail-fade-l: 0px;
+    --rail-fade-r: 28px;
+  }
+  8% {
+    --rail-fade-l: 28px;
+  }
+  92% {
+    --rail-fade-r: 28px;
+  }
+  to {
+    --rail-fade-l: 28px;
+    --rail-fade-r: 0px;
+  }
+}
+@supports (animation-timeline: scroll()) {
+  .party-rail {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--rail-fade-l),
+      #000 calc(100% - var(--rail-fade-r)),
+      transparent
+    );
+    animation: party-rail-fade linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+
 /* After time's up or a cleared round, the new category card slides in from the right, in four pixel steps. */
 @keyframes party-slide-in {
   from {
