@@ -82,11 +82,11 @@ async function categoryOf(room: Room): Promise<Category> {
   return row.parts
 }
 
-async function usedSpecies(room: Room): Promise<Set<number>> {
-  const rows = await rest<{ species: number }[]>(
-    `party_answers?room_id=eq.${room.id}&game_no=eq.${room.game_no}&round=eq.${room.round}&select=species`,
+async function usedIds(room: Room): Promise<Set<number>> {
+  const rows = await rest<{ pokemon_id: number }[]>(
+    `party_answers?room_id=eq.${room.id}&game_no=eq.${room.game_no}&round=eq.${room.round}&select=pokemon_id`,
   )
-  return new Set(rows.map((r) => r.species))
+  return new Set(rows.map((r) => r.pokemon_id))
 }
 
 /** Runs SQL as the local stack's superuser. Local only: the live project's database password is never in CI. */
@@ -202,7 +202,7 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
     expect(room.round).toBe(1)
     const page = pageOf(room.turn_player_id)
     const category = await categoryOf(room)
-    const used = await usedSpecies(room)
+    const used = await usedIds(room)
     if (i === 0) {
       const wrong = DATASET.find((p) => TYPEABLE.has(p) && !checkAnswer(category, p, used).ok)!
       const check = checkAnswer(category, wrong, used)
@@ -211,7 +211,7 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
       // Still this player's turn, with no life lost.
       expect((await getRoom(roomId)).turn_no).toBe(room.turn_no)
     }
-    const right = fittingEntries(category, DATASET).find((p) => TYPEABLE.has(p) && !used.has(p.dexNumber))
+    const right = fittingEntries(category, DATASET).find((p) => TYPEABLE.has(p) && !used.has(p.id))
     expect(right, 'a typeable answer that fits').toBeDefined()
     await say(page, right!)
     if (i === 0) {
@@ -251,8 +251,8 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
   // cleared) and a new category comes up, started by the player after round 2's starter (p1), so p2.
   {
     const category = await categoryOf(midLap)
-    const used = await usedSpecies(midLap)
-    const right = fittingEntries(category, DATASET).find((p) => TYPEABLE.has(p) && !used.has(p.dexNumber))!
+    const used = await usedIds(midLap)
+    const right = fittingEntries(category, DATASET).find((p) => TYPEABLE.has(p) && !used.has(p.id))!
     await say(pageOf(p2), right)
   }
   await Promise.all(

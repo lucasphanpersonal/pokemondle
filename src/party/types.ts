@@ -99,7 +99,7 @@ export interface GameView {
   tier: TierId
   /** The current category's parts (party_categories.parts), in any order: the screen sorts them for display. */
   category: Category
-  /** Species that still fit and weren't said this round ("14 left"): `speciesLeftFor(category, answers)` in game.ts. */
+  /** Answers that still fit and weren't said this round ("14 left"): `answersLeftFor(category, answers)` in game.ts. */
   left: number
   /**
    * Seated players (party_players.seat not null, gone_at null) in turn order (by seat), out players included: the rail

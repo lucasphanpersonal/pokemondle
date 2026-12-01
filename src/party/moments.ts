@@ -124,7 +124,7 @@ export function toRoundEnd(event: RoomEvent | null | undefined, src: RoundEndSou
 }
 
 /**
- * The dataset ids "Also fit" shows when a time's up ends the round: PARTY_CONFIG.alsoFitCount species that fit and nobody
+ * The dataset ids "Also fit" shows when a time's up ends the round: PARTY_CONFIG.alsoFitCount answers that fit and nobody
  * said, picked with the round's shared seed so every screen shows the same ones. None mid-lap: the round goes on in the
  * same category, so showing unsaid answers would hand them to the next player.
  */
@@ -134,11 +134,7 @@ export function alsoFitIds(
   byId: ReadonlyMap<number, Pokemon>,
 ): number[] {
   if (!end.category || !end.roundOver) return []
-  const used = new Set<number>()
-  for (const id of end.saidIds) {
-    const p = byId.get(id)
-    if (p) used.add(p.dexNumber)
-  }
+  const used = new Set(end.saidIds.filter((id) => byId.has(id)))
   return alsoFit(end.category, dataset, used, end.seed, PARTY_CONFIG.alsoFitCount).map((p) => p.id)
 }
 

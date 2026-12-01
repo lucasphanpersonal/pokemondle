@@ -16,7 +16,7 @@ export interface TierConfig {
    * type 2), so it counts as 2. A category's columns add up to one of these numbers.
    */
   columns: readonly number[]
-  /** Smallest and largest answer pool (distinct species) a category of this tier may have. */
+  /** Smallest and largest answer pool (entries: each form is its own answer) a category of this tier may have. */
   minPool: number
   maxPool: number
 }
@@ -53,7 +53,7 @@ export const PARTY_CONFIG = {
   graceMs: 300,
   /** Categories dealt at the start of a game (round 1 is the first one). */
   deckSize: 60,
-  /** A category needs at least this many answers per player (counted by species)... */
+  /** A category needs at least this many answers per player (every form counts as one)... */
   poolPerPlayer: 2,
   /** ...and never fewer than this. */
   poolFloor: 6,
@@ -62,7 +62,7 @@ export const PARTY_CONFIG = {
    * players it could never be dealt otherwise; a lap that exhausts the pool counts as cleared.
    */
   tiersWithoutPerPlayerPool: ['expert'] as readonly TierId[],
-  /** An ability only becomes a part when at least this many species have it. */
+  /** An ability only becomes a part when at least this many entries have it. */
   abilityMinPool: 20,
   /** Size parts: "over 100 kg", "over 2 m", "under 0.5 m". */
   heavyOverKg: 100,
@@ -70,7 +70,7 @@ export const PARTY_CONFIG = {
   tinyUnderM: 0.5,
   /** Random tries per category before the dealer relaxes its limits (then fails loudly if even that finds nothing). */
   dealAttempts: 3000,
-  /** How many species "Also fit" lists after a failure. */
+  /** How many answers "Also fit" lists after a failure. */
   alsoFitCount: 3,
 }
 

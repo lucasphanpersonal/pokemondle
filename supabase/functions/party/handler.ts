@@ -1,7 +1,7 @@
 // The party Edge Function's request handling, kept free of Deno globals and of the Supabase client so it can be
 // unit-tested with fake dependencies (handler.test.ts). index.ts wires in the real ones.
 // Tokens are never logged, hashed or stored here: they go straight to the SQL functions, which own all turn rules.
-import { checkAnswer, dealDeck, speciesLeft } from '../_shared/party/categories.ts'
+import { answersLeft, checkAnswer, dealDeck } from '../_shared/party/categories.ts'
 import { PARTY_CONFIG, PARTY_TIERS } from '../_shared/party/partyConfig.ts'
 import type { Pokemon } from '../_shared/party/pokemon.ts'
 import type { Category } from '../_shared/party/types.ts'
@@ -316,7 +316,7 @@ export async function handleParty(req: PartyRequest, deps: PartyDeps): Promise<P
             server_time: deps.now(),
           })
         }
-        const exhausted = speciesLeft(category, deps.dataset, new Set([...used, pokemon.dexNumber])) === 0
+        const exhausted = answersLeft(category, deps.dataset, new Set([...used, pokemon.id])) === 0
         return finish(
           await deps.rpc('party_apply_answer', {
             p_room_id: v.room_id,

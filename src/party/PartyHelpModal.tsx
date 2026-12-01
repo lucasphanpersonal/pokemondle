@@ -54,7 +54,7 @@ export function PartyHelpModal({ onClose }: PartyHelpModalProps) {
             turn to the next player. Every round opens with a 3, 2, 1, Go! countdown, so the first player gets the same time as
             everyone else: the timer and the search box start at Go.
           </p>
-          <p className="mt-2">Forms count (Alolan Ninetales is an Ice type), but only one per species each round.</p>
+          <p className="mt-2">Forms count as their own answers: Alolan Ninetales is an Ice type, and Ninetales and Alolan Ninetales can both be named in a round if each fits. Naming the very same Pokémon twice doesn't.</p>
         </Rule>
         <Rule title="Wrong answers and time">
           <ul className="space-y-2">

@@ -17,7 +17,7 @@ import {
   partFits,
   partKey,
   poolOf,
-  speciesLeft,
+  answersLeft,
   unusedEntries,
 } from './categories.ts'
 import type { Category, Part } from './types.ts'
@@ -93,11 +93,11 @@ describe('partFits (one test per part)', () => {
 })
 
 describe('poolOf', () => {
-  it('counts species, not entries (forms share a species)', () => {
-    expect(poolOf([{ kind: 'type', value: 'Fire' }], tiny)).toBe(3) // Mon1, Mon2 (+ its Mega), Mon3
+  it('counts entries: every form is its own answer', () => {
+    expect(poolOf([{ kind: 'type', value: 'Fire' }], tiny)).toBe(4) // Mon1, Mon2, Mega Mon2, Mon3
     expect(fittingEntries([{ kind: 'type', value: 'Fire' }], tiny)).toHaveLength(4)
   })
-  it('lets a form bring its species in when the base form misses', () => {
+  it('counts a form that fits when the base form misses', () => {
     expect(poolOf([{ kind: 'type', value: 'Dragon' }], tiny)).toBe(1)
   })
   it('needs one entry to fit every part, not one entry per part', () => {
@@ -105,21 +105,21 @@ describe('poolOf', () => {
     expect(poolOf([{ kind: 'type', value: 'Fire' }, { kind: 'type', value: 'Dragon' }], tiny)).toBe(1) // Mega Mon2 has both
     expect(poolOf([{ kind: 'pure', value: 'Fire' }, { kind: 'form', value: 'mega' }], tiny)).toBe(0)
   })
-  it('matches the doc on the real dataset', () => {
-    expect(poolOf([{ kind: 'type', value: 'Water' }], dex)).toBe(159)
-    expect(poolOf([{ kind: 'stage', value: 2 }], dex)).toBe(364)
-    expect(poolOf([{ kind: 'gen', value: 2 }], dex)).toBe(100)
+  it('counts every entry of the real dataset, forms included', () => {
+    expect(poolOf([{ kind: 'type', value: 'Water' }], dex)).toBe(dex.filter((p) => p.type1 === 'Water' || p.type2 === 'Water').length)
+    expect(poolOf([{ kind: 'stage', value: 2 }], dex)).toBe(dex.filter((p) => p.evolutionStage === 2).length)
+    expect(poolOf([{ kind: 'gen', value: 2 }], dex)).toBe(dex.filter((p) => p.generation === 2).length)
   })
-  it('lists unused species once each and counts what is left', () => {
+  it('lists unsaid entries, each form on its own, and counts what is left', () => {
     const fire: Category = [{ kind: 'type', value: 'Fire' }]
-    const used = new Set([2])
-    expect(unusedEntries(fire, tiny, used).map((p) => p.id)).toEqual([1, 3])
-    expect(speciesLeft(fire, tiny, used)).toBe(2)
-    expect(speciesLeft(fire, tiny, none)).toBe(3)
+    expect(unusedEntries(fire, tiny, new Set([2])).map((p) => p.id)).toEqual([1, 10001, 3]) // Mega Mon2 is still unsaid
+    expect(unusedEntries(fire, tiny, new Set([2, 10001])).map((p) => p.id)).toEqual([1, 3])
+    expect(answersLeft(fire, tiny, new Set([2, 10001]))).toBe(2)
+    expect(answersLeft(fire, tiny, none)).toBe(4)
   })
   it('picks "Also fit" answers repeatably and never a used one', () => {
     const fire: Category = [{ kind: 'type', value: 'Fire' }]
-    const used = new Set([byName('Charmander').dexNumber])
+    const used = new Set([byName('Charmander').id])
     const a = alsoFit(fire, dex, used, 'room-1')
     expect(a).toHaveLength(PARTY_CONFIG.alsoFitCount)
     expect(alsoFit(fire, dex, used, 'room-1')).toEqual(a)
@@ -149,14 +149,19 @@ describe('checkAnswer and its reasons', () => {
   it('names the first failing part in display order', () => {
     expect(reasonFor(stage2Fire, 'Squirtle')).toBe("Squirtle isn't a Fire type")
   })
-  it('refuses a species already said, even through a form', () => {
+  it('refuses only the exact entry already said, not its other forms', () => {
     const vulpix = byName('Vulpix')
-    const fire: Category = [{ kind: 'type', value: 'Fire' }]
-    expect(reasonFor(fire, 'Vulpix', new Set([vulpix.dexNumber]))).toBe('Vulpix was already said')
-    expect(checkAnswer([{ kind: 'type', value: 'Ice' }], byName('Alolan Vulpix'), none).ok).toBe(true)
-    expect(reasonFor([{ kind: 'type', value: 'Ice' }], 'Alolan Vulpix', new Set([vulpix.dexNumber]))).toBe(
-      'Alolan Vulpix is a form of a Pokémon that was already said',
-    )
+    const alolan = byName('Alolan Vulpix')
+    const brown: Category = [{ kind: 'color', value: 'Brown' }] // both forms are Brown
+    expect(reasonFor(brown, 'Vulpix', new Set([vulpix.id]))).toBe('Vulpix was already said')
+    expect(checkAnswer(brown, alolan, new Set([vulpix.id]))).toEqual({ ok: true })
+    expect(checkAnswer(brown, alolan, new Set([vulpix.id, alolan.id]))).toEqual({
+      ok: false,
+      why: 'used',
+      reason: 'Alolan Vulpix was already said',
+    })
+    // A form that doesn't fit is still refused for its own data.
+    expect(checkAnswer([{ kind: 'type', value: 'Ice' }], vulpix, none).ok).toBe(false)
   })
   it('lets a form answer by its own data', () => {
     expect(checkAnswer([{ kind: 'type', value: 'Ice' }], byName('Alolan Ninetales'), none).ok).toBe(true)
