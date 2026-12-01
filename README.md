@@ -90,8 +90,8 @@ Every round opens with a **3, 2, 1, Go!** lead-in (`party_rooms.starts_at`, show
 clock; the timer, its ticks and the search box start at Go, and the card's category stays readable in the turn box's
 sentence). The server sets `deadline = starts_at + seconds`, refuses an answer that arrives before Go (`not_yet`, 300 ms
 grace), and adds the end-of-round moment's time (2.5 s after a time's up, 1.5 s after a cleared or over round) so the
-count isn't hidden behind it. Mid-lap turns have no lead-in. A starter's queued answers (if any) are sent at Go, never
-during the count; the unlock is keyed on the round, so a small re-estimate of the server clock doesn't lock the box
+count isn't hidden behind it. Mid-lap turns have no lead-in. Queued answers are only sent once the turn is open (at Go
+on a round's first turn, never during the count); the unlock is keyed on the round, so a small re-estimate of the server clock doesn't lock the box
 again. Reduced motion: the same digits without the pop. Try it with
 `/party/?mock=game&countdown=1`.
 
