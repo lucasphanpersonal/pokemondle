@@ -1,4 +1,4 @@
--- Party turn rules (migration 20261127200000_party.sql). One transaction, rolled back at the end.
+-- Party turn rules (migrations 20261127200000_party.sql and 20261201120000_party_full_lap.sql). Rolled back at the end.
 -- now() is fixed for the whole transaction, so deadlines are moved by hand instead of sleeping.
 begin;
 select no_plan();
@@ -105,6 +105,8 @@ select is((select result from public.party_categories where room_id = (select id
 select is((pg_temp.room((select id from r1))).category_no, 2, 'round 2 plays deck entry 2');
 
 -- --------------------------------------------------------------- timeout ----
+-- A timeout costs a life but no longer ends the round (migration 20261201120000): the turn passes on in the same
+-- category until everyone has had their turn.
 create temp table t0 as select (pg_temp.room((select id from r1))).turn_no as n;
 select is((public.party_timeout((select id from r1))->>'acted')::boolean, false, 'party_timeout does nothing before the deadline');
 select pg_temp.expire((select id from r1), 300);
@@ -112,15 +114,25 @@ select is((public.party_timeout((select id from r1))->>'acted')::boolean, false,
 select pg_temp.expire((select id from r1), 1000);
 select is((public.party_timeout((select id from r1), (select n from t0) + 99)->>'acted')::boolean, false,
   'party_timeout for another turn number does nothing');
-select is((public.party_timeout((select id from r1))->>'acted')::boolean, true, 'party_timeout acts after the deadline');
+create temp table to1 as select public.party_timeout((select id from r1)) as j;
+select is(((select j from to1)->>'acted')::boolean, true, 'party_timeout acts after the deadline');
 select is(pg_temp.lives((select a from s)), 2, 'timeout loses a life');
 select is((public.party_timeout((select id from r1))->>'acted')::boolean, false, 'party_timeout acts only once');
 select is(pg_temp.lives((select a from s)), 2, 'still only one life lost');
-select is((pg_temp.room((select id from r1))).round, 3, 'timeout ends the round');
-select is(pg_temp.turn((select id from r1)), (select a from s), 'the failed player starts the next round');
+select is((pg_temp.room((select id from r1))).round, 2, 'a timeout mid-lap does not end the round');
+select is((pg_temp.room((select id from r1))).category_no, 2, 'the category stays the same');
+select is(pg_temp.turn((select id from r1)), (select b from s), 'the turn passes to the next living player');
+select ok((pg_temp.room((select id from r1))).deadline = now() + interval '20 seconds', 'the next player gets a fresh timer');
+select is((pg_temp.room((select id from r1))).turn_no, (select n from t0) + 1, 'a new turn number');
+select is(((select j from to1)->>'round_over')::boolean, false, 'timeout event: the round goes on');
+select is(((select j from to1)->>'turn_no')::bigint, (select n from t0), 'timeout event names the turn that ran out');
+select is((pg_temp.room((select id from r1))).last_event->>'kind', 'timeout', 'last_event says timeout');
+select is((pg_temp.room((select id from r1))).last_event->'said', '[]'::jsonb, 'timeout event: nobody answered yet this round');
+select is((pg_temp.room((select id from r1))).round_fails, 1::smallint, 'one failure this round');
 select is((select result from public.party_categories where room_id = (select id from r1) and deck_no = 2), 'failed',
-  'deck entry 2 marked failed');
-select is((pg_temp.room((select id from r1))).last_event->'said', '[]'::jsonb, 'timeout event: nobody answered that round');
+  'deck entry 2 marked failed: a lap with a failure is never cleared');
+select is((pg_temp.ans((select id from r1), (select b from s), 7)->>'result'), 'passed', 'the next player answers in the same category');
+select is(pg_temp.turn((select id from r1)), (select c from s), 'turn moves on to seat 2');
 
 -- The timeout event names the round's answers (migration 20261128140000), so every screen shows the same "Also fit".
 create temp table rs as select pg_temp.mkroom(array['Gary', 'Erika']) as id;
@@ -129,36 +141,51 @@ select is((pg_temp.ans((select id from rs), (select a from ss), 10)->>'result'),
 select pg_temp.expire((select id from rs), 1000);
 select is((public.party_timeout((select id from rs))->'said'), '[10]'::jsonb, 'timeout reply lists the round''s answers');
 select is((pg_temp.room((select id from rs))).last_event->'said', '[10]'::jsonb, 'last_event lists the round''s answers');
+select is((pg_temp.room((select id from rs))).last_event->>'round_over', 'true', 'the lap''s last turn running out ends the round');
 
 -- ------------------------------------------------------------ late answer ----
+-- c's turn is the last of the lap: running out ends the round (a failed, b answered, c fails).
 select pg_temp.expire((select id from r1), 301);
-create temp table late as select pg_temp.ans((select id from r1), (select a from s), 7) as j;
+create temp table late as select pg_temp.ans((select id from r1), (select c from s), 8) as j;
 select is(((select j from late)->>'error'), 'too_late', 'answer 301 ms after the deadline refused');
 select is(((select j from late)->'timeout'->>'kind'), 'timeout', 'a late answer times the turn out at once');
-select is(pg_temp.lives((select a from s)), 1, 'late answer loses the life');
-select is((select count(*)::int from public.party_answers where room_id = (select id from r1) and species = 7), 0,
+select is(((select j from late)->'timeout'->>'round_over')::boolean, true, 'the last turn of the lap ends the round');
+select is(((select j from late)->'timeout'->'said'), '[7]'::jsonb, 'said lists the round''s answers');
+select is(pg_temp.lives((select c from s)), 2, 'late answer loses the life');
+select is((select count(*)::int from public.party_answers where room_id = (select id from r1) and species = 8), 0,
   'late answer not recorded');
-select is((pg_temp.room((select id from r1))).round, 4, 'late answer ends the round');
+select is((pg_temp.room((select id from r1))).round, 3, 'the full lap ends the round');
+select is((pg_temp.room((select id from r1))).category_no, 3, 'the next round deals a new category (a failed lap still ramps)');
+select is(pg_temp.turn((select id from r1)), (select a from s), 'the next player in order starts, not the failed one');
+select is((pg_temp.room((select id from r1))).round_fails, 0::smallint, 'the new round starts with no failures');
+select is((pg_temp.room((select id from r1))).round_turns, '{}'::uuid[], 'and nobody has had a turn');
 
 -- -------------------------------------------------------------- out at 0 ----
+update public.party_players set lives = 1 where id = (select a from s);
 select pg_temp.expire((select id from r1), 1000);
 select is((public.party_timeout((select id from r1))->>'out')::boolean, true, 'timeout reports out');
 select is(pg_temp.lives((select a from s)), 0, 'lives reach 0');
 select is((select is_out from public.party_players where id = (select a from s)), true, 'out at 0 lives');
-select is(pg_temp.turn((select id from r1)), (select b from s), 'an out player does not start: the next living player does');
+select is(pg_temp.turn((select id from r1)), (select b from s), 'the next living player takes the turn');
+select is((pg_temp.room((select id from r1))).round, 3, 'going out mid-lap does not end the round');
 select is((pg_temp.room((select id from r1))).status, 'playing', 'two players left, still playing');
 
--- Turn order now skips the out player: b -> c -> (lap) cleared.
+-- Turn order now skips the out player: b -> c -> lap done (with a failure: round over, not cleared).
 select is((pg_temp.ans((select id from r1), (select b from s), 10)->>'result'), 'passed', 'b passes');
 select is(pg_temp.turn((select id from r1)), (select c from s), 'turn skips nobody between b and c');
-select is((pg_temp.ans((select id from r1), (select c from s), 11)->>'result'), 'cleared', 'lap of the two living players clears');
+select is((pg_temp.ans((select id from r1), (select c from s), 11)->>'result'), 'round_over', 'a lap with a failure ends as round over');
+select is((pg_temp.room((select id from r1))).last_event->>'kind', 'round_over', 'last_event says round over');
+select is((pg_temp.room((select id from r1))).last_event->>'fails', '1', 'round over event counts the failures');
+select is((pg_temp.room((select id from r1))).round, 4, 'round 4 after the lap');
+select is((select result from public.party_categories where room_id = (select id from r1) and deck_no = 3), 'failed',
+  'deck entry 3 marked failed');
 select is(pg_temp.turn((select id from r1)), (select b from s), 'out player skipped when the turn wraps');
 
 -- ---------------------------------------------------------------- winner ----
 update public.party_players set lives = 1 where id = (select b from s);
 select pg_temp.expire((select id from r1), 1000);
 create temp table fin as select public.party_timeout((select id from r1)) as j;
-select is(((select j from fin)->>'over')::boolean, true, 'last life lost ends the game');
+select is(((select j from fin)->>'over')::boolean, true, 'last life lost ends the game mid-lap');
 select is((pg_temp.room((select id from r1))).status, 'over', 'game over status');
 select is((pg_temp.room((select id from r1))).winner_id, (select c from s), 'the last player with lives wins');
 select is((pg_temp.room((select id from r1))).deadline, null::timestamptz, 'no deadline after the game');

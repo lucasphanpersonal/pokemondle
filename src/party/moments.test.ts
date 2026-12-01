@@ -15,11 +15,13 @@ import {
   momentEndsAt,
   momentReducer,
   resultPlayers,
+  roundOverText,
   TEXT_AT_MS,
   TEXT_MIN_MS,
   TIMEUP_MS,
   timeUpFrame,
   timeUpText,
+  timeoutKey,
   toRoundEnd,
   winnerText,
   type MomentState,
@@ -61,10 +63,28 @@ describe('toRoundEnd', () => {
       nickname: 'Brock',
       lives: 1,
       out: false,
+      // An event from before the full-lap rule: every timeout ended the round then.
+      roundOver: true,
+      gameOver: false,
       category: FIRE,
       saidIds: [4, 37],
       seed: 'room-1|2|3',
     })
+  })
+
+  it('keys a timeout by its turn (a round can have several) and says whether it ended the round', () => {
+    const mid: RoomEvent = { kind: 'timeout', round: 3, turn_no: 17, round_over: false, player_id: 'b', lives: 1, out: false, deck_no: 3, said: [] }
+    expect(toRoundEnd(mid, src)).toMatchObject({ key: '2|3|t17', roundOver: false, gameOver: false })
+    expect(toRoundEnd({ ...mid, turn_no: 18 }, src)?.key).toBe('2|3|t18')
+    expect(toRoundEnd({ ...mid, round_over: true }, src)).toMatchObject({ roundOver: true })
+    // The game's end ends the round whatever the flag says.
+    expect(toRoundEnd({ ...mid, over: true, winner_id: 'a' }, src)).toMatchObject({ roundOver: true, gameOver: true })
+    expect(timeoutKey(2, 3, undefined)).toBe('2|3')
+  })
+
+  it('maps a round over (the lap ended with somebody failed in it)', () => {
+    const event: RoomEvent = { kind: 'round_over', round: 3, player_id: 'a', deck_no: 3, exhausted: false, fails: 2 }
+    expect(toRoundEnd(event, src)).toEqual({ kind: 'round_over', key: '2|3', round: 3, exhausted: false, fails: 2, fromTier: 'easy', toTier: 'medium' })
   })
 
   it("takes what was said from the server's event when it has the list, so a screen that missed an answer agrees", () => {
@@ -122,6 +142,10 @@ describe('alsoFit with a shared seed', () => {
     expect(other).not.toEqual(alsoFitIds(end, POKEDEX, POKEDEX_BY_ID))
     expect(alsoFitIds({ ...end, category: null }, POKEDEX, POKEDEX_BY_ID)).toEqual([])
   })
+
+  it('is empty mid-lap: the round goes on in that category, so its answers are still in play', () => {
+    expect(alsoFitIds({ ...end, roundOver: false }, POKEDEX, POKEDEX_BY_ID)).toEqual([])
+  })
 })
 
 describe('words', () => {
@@ -130,6 +154,19 @@ describe('words', () => {
     expect(timeUpText({ nickname: 'Brock', out: true, playerId: 'b' }, 'a')).toBe("Time's up! Brock is out!")
     expect(timeUpText({ nickname: 'Brock', out: false, playerId: 'b' }, 'b')).toBe("Time's up! You lost a life.")
     expect(timeUpText({ nickname: 'Brock', out: true, playerId: 'b' }, 'b')).toBe("Time's up! You're out!")
+  })
+
+  it('adds "Round over." when the lap\'s last turn ran out and the game goes on', () => {
+    const end = { nickname: 'Brock', out: false, playerId: 'b' }
+    expect(timeUpText({ ...end, roundOver: false, gameOver: false }, 'a')).toBe("Time's up! Brock lost a life.")
+    expect(timeUpText({ ...end, roundOver: true, gameOver: false }, 'a')).toBe("Time's up! Brock lost a life. Round over.")
+    expect(timeUpText({ ...end, out: true, roundOver: true, gameOver: true }, 'a')).toBe("Time's up! Brock is out!")
+  })
+
+  it('says round over and what comes next', () => {
+    expect(roundOverText({ exhausted: false, fromTier: 'easy', toTier: 'easy' })).toEqual({ title: 'Round over!', detail: 'New category!' })
+    expect(roundOverText({ exhausted: false, fromTier: 'easy', toTier: 'medium' }).detail).toBe('Now: Medium')
+    expect(roundOverText({ exhausted: true, fromTier: 'hard', toTier: 'hard' }).detail).toBe('No answers left! New category!')
   })
 
   it('names the new tier only when it changed', () => {
@@ -147,14 +184,16 @@ describe('words', () => {
 })
 
 describe('momentReducer', () => {
-  const timeout = (round: number, game = 1): RoundEnd => ({
+  const timeout = (round: number, game = 1, turnNo?: number, playerId = 'b'): RoundEnd => ({
     kind: 'timeout',
-    key: `${game}|${round}`,
+    key: timeoutKey(game, round, turnNo),
     round,
-    playerId: 'b',
+    playerId,
     nickname: 'Brock',
     lives: 2,
     out: false,
+    roundOver: turnNo === undefined,
+    gameOver: false,
     category: FIRE,
     saidIds: [],
     seed: 's',
@@ -199,6 +238,25 @@ describe('momentReducer', () => {
     let s = momentReducer(initialMoments(null), { type: 'early', round: 2, playerId: 'b', now: 1000 })
     s = momentReducer(s, { type: 'event', end: cleared(2), round: 3, now: 1100 })
     expect(s.moment).toMatchObject({ kind: 'cleared', startedAt: 1100 })
+  })
+
+  it('plays two time ups in one round (two turns ran out), then the round over', () => {
+    let s = momentReducer(initialMoments(null), { type: 'event', end: timeout(2, 1, 10), round: 2, now: 0 })
+    const first = s.moment!.id
+    s = momentReducer(s, { type: 'done', id: first })
+    s = momentReducer(s, { type: 'event', end: timeout(2, 1, 11, 'c'), round: 2, now: 5000 })
+    expect(s.moment).toMatchObject({ kind: 'timeout', startedAt: 5000 })
+    expect(s.moment!.id).not.toBe(first)
+    const over: RoundEnd = { kind: 'round_over', key: '1|2', round: 2, exhausted: false, fails: 2, fromTier: 'easy', toTier: 'easy' }
+    s = momentReducer(s, { type: 'event', end: over, round: 3, now: 9000 })
+    expect(s.moment).toMatchObject({ kind: 'round_over', startedAt: 9000 })
+    expect(momentEndsAt(s.moment!)).toBe(9000 + CLEARED_MS)
+  })
+
+  it("does not join an early burst to another player's time up", () => {
+    let s = momentReducer(initialMoments(null), { type: 'early', round: 2, playerId: 'c', now: 1000 })
+    s = momentReducer(s, { type: 'event', end: timeout(2, 1, 10, 'b'), round: 2, now: 1100 })
+    expect(s.moment).toMatchObject({ startedAt: 1100, eventAt: 1100 })
   })
 
   it('ignores a done for a moment that has already been replaced', () => {

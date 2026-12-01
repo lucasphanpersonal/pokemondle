@@ -10,10 +10,13 @@ import type { Pokemon } from '../../src/types/pokemon.ts'
  * .github/workflows/party-e2e.yml with playwright.party.config.ts; never the live project).
  *
  * The host (desktop) creates a room, the guest (phone) joins by the invite link at once, the host must see them
- * without a reload, picks 2 lives and starts.
- * Round 1: a wrong answer (costs time only), then a valid answer from each player clears the lap. Rounds 2 and 3 get a
- * forced 5 s timer and nobody answers: the player on turn loses a life (every screen shows the same three "Also fit"),
- * starts round 3, runs out again and is out, so the other player wins. Then the host taps Play again.
+ * without a reload, picks 4 lives and starts.
+ * Round 1: a wrong answer (costs time only), then a valid answer from each player clears the lap. Later rounds get a
+ * forced 5 s timer. A turn that runs out costs a life but no longer ends the round (the full-lap rule):
+ * Round 2: the first player runs out (no "Also fit", same category), the second answers: round over, new category.
+ * Round 3: the first answers, the second runs out on the lap's last turn: "Round over." and the same three "Also fit"
+ * on every screen. Round 4: the first player, down to one life, runs out and is out mid-lap, so the other wins at once.
+ * Then the host taps Play again.
  *
  * Short timers are forced by editing the dealt deck in the local database with psql (PARTY_DB_URL, the stack's own
  * postgres superuser). Nothing in the site or the Edge Function can do this, so it can't happen on the live project.
@@ -43,7 +46,7 @@ interface Room {
   category_no: number | null
   turn_player_id: string | null
   winner_id: string | null
-  last_event: { kind: string; round?: number; player_id?: string; said?: number[]; out?: boolean } | null
+  last_event: { kind: string; round?: number; player_id?: string; said?: number[]; out?: boolean; round_over?: boolean } | null
 }
 
 async function rest<T>(path: string): Promise<T> {
@@ -116,7 +119,7 @@ async function alsoFitOn(page: Page): Promise<number[]> {
   return items.evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-pokemon-id'))))
 }
 
-test('two players play a whole game: wrong answer, cleared lap, timeouts, a winner, Play again', async ({ browser }) => {
+test('two players play a whole game: wrong answer, cleared lap, a full lap after a timeout, a winner, Play again', async ({ browser }) => {
   const host = await newPlayer(browser, false)
   const guest = await newPlayer(browser, true)
 
@@ -140,20 +143,20 @@ test('two players play a whole game: wrong answer, cleared lap, timeouts, a winn
   await expect(host.page.getByTestId('party-players').locator('li')).toHaveCount(2, { timeout: 10_000 })
   await expect(guest.page.getByTestId('party-players').locator('li')).toHaveCount(2, { timeout: 10_000 })
 
-  // ---- The host picks 2 lives; the guest's read-only settings follow.
-  const lives = host.page.getByTestId('party-lives').getByRole('radio', { name: '2', exact: true })
+  // ---- The host picks 4 lives; the guest's read-only settings follow.
+  const lives = host.page.getByTestId('party-lives').getByRole('radio', { name: '4', exact: true })
   // The lobby may still be settling (the controls are disabled while busy): tap until the server has it.
   await expect(async () => {
     if ((await lives.getAttribute('aria-checked')) !== 'true') await lives.click()
     await expect(lives).toHaveAttribute('aria-checked', 'true', { timeout: 3000 })
   }).toPass({ timeout: 20_000 })
-  await expect(guest.page.getByTestId('party-settings-readonly')).toContainText('2', { timeout: 10_000 })
+  await expect(guest.page.getByTestId('party-settings-readonly')).toContainText('4', { timeout: 10_000 })
 
   const hostSeat = (await seatOf(host.page))!
   const guestSeat = (await seatOf(guest.page))!
   const roomId = hostSeat.room_id
   expect(guestSeat.room_id).toBe(roomId)
-  await waitRoom(roomId, (r) => (r as Room & { lives: number }).lives === 2, 'lives set to 2')
+  await waitRoom(roomId, (r) => (r as Room & { lives: number }).lives === 4, 'lives set to 4')
   const pageOf = (playerId: string | null) => (playerId === hostSeat.player_id ? host.page : guest.page)
   const nameOf = (playerId: string | null) => (playerId === hostSeat.player_id ? 'Ash' : 'Misty')
 
@@ -191,26 +194,69 @@ test('two players play a whole game: wrong answer, cleared lap, timeouts, a winn
     [host.page, guest.page].map((p) => expect(p.locator('[data-testid=party-moment][data-kind=cleared]')).toBeVisible({ timeout: 10_000 })),
   )
   const round2 = await waitRoom(roomId, (r) => r.round === 2 && r.last_event?.kind === 'cleared', 'round cleared')
-  expect(await rest<{ lives: number }[]>(`party_players?room_id=eq.${roomId}&lives=eq.2&select=lives`)).toHaveLength(2)
+  expect(await rest<{ lives: number }[]>(`party_players?room_id=eq.${roomId}&lives=eq.4&select=lives`)).toHaveLength(2)
 
-  // ---- Round 2: nobody answers, the forced short timer runs out, the player on turn loses a life.
-  const loser = round2.turn_player_id
-  const timeout = await waitRoom(roomId, (r) => r.last_event?.kind === 'timeout' && r.last_event.round === 2, 'round 2 timed out', 25_000)
-  expect(timeout.last_event?.player_id).toBe(loser)
-  const other = loser === hostSeat.player_id ? guestSeat.player_id : hostSeat.player_id
+  // ---- Round 2: the player on turn lets the forced short timer run out. They lose a life, but the round goes on: the
+  // other player gets a fresh turn in the same category, with no "Also fit" (those answers are still in play).
+  const p1 = round2.turn_player_id
+  const p2 = p1 === hostSeat.player_id ? guestSeat.player_id : hostSeat.player_id
+  const midLap = await waitRoom(roomId, (r) => r.last_event?.kind === 'timeout' && r.last_event.round === 2, 'round 2: first turn ran out', 25_000)
+  expect(midLap.last_event?.player_id).toBe(p1)
+  expect(midLap.last_event?.round_over).toBe(false)
+  expect(midLap.round).toBe(2)
+  expect(midLap.category_no).toBe(round2.category_no)
+  expect(midLap.turn_player_id).toBe(p2)
+  await Promise.all([
+    expect(pageOf(p1).getByTestId('party-moment')).toContainText("Time's up! You lost a life."),
+    expect(pageOf(p2).getByTestId('party-moment')).toContainText(`Time's up! ${nameOf(p1)} lost a life.`),
+  ])
+  for (const p of [host.page, guest.page]) {
+    await expect(p.getByTestId('party-moment')).not.toContainText('Round over')
+    await expect(p.getByTestId('party-also-fit')).toHaveCount(0)
+  }
+  // The next player answers in the same category: the lap is done, with a failure in it, so the round is over (not
+  // cleared) and a new category comes up, started by the next player in order (not the one who failed... who is next
+  // here anyway with two players).
+  {
+    const category = await categoryOf(midLap)
+    const used = await usedSpecies(midLap)
+    const right = fittingEntries(category, DATASET).find((p) => TYPEABLE.has(p) && !used.has(p.dexNumber))!
+    await say(pageOf(p2), right)
+  }
+  await Promise.all(
+    [host.page, guest.page].map((p) => expect(p.locator('[data-testid=party-moment][data-kind=round_over]')).toBeVisible({ timeout: 10_000 })),
+  )
+  await expect(host.page.locator('[data-testid=party-moment][data-kind=round_over]')).toContainText('Round over!')
+  const round3 = await waitRoom(roomId, (r) => r.round === 3 && r.last_event?.kind === 'round_over', 'round 2 over')
+  expect(round3.category_no).not.toBe(round2.category_no)
+  expect(round3.turn_player_id).toBe(p1)
+  expect((await rest<{ result: string }[]>(
+    `party_categories?room_id=eq.${roomId}&game_no=eq.${round2.game_no}&deck_no=eq.${round2.category_no}&select=result`,
+  ))[0].result).toBe('failed')
+
+  // ---- Round 3: p1 answers, then p2 lets the timer run out on the lap's last turn: time's up says the round is over and
+  // every screen shows the same three "Also fit".
+  {
+    const category = await categoryOf(round3)
+    const right = fittingEntries(category, DATASET).find((p) => TYPEABLE.has(p))!
+    await say(pageOf(p1), right)
+  }
+  const lapEnd = await waitRoom(roomId, (r) => r.last_event?.kind === 'timeout' && r.last_event.round === 3, 'round 3: last turn ran out', 25_000)
+  expect(lapEnd.last_event?.player_id).toBe(p2)
+  expect(lapEnd.last_event?.round_over).toBe(true)
   const [hostFits, guestFits] = await Promise.all([
     alsoFitOn(host.page),
     alsoFitOn(guest.page),
-    expect(pageOf(loser).getByTestId('party-moment')).toContainText("Time's up! You lost a life."),
-    expect(pageOf(other).getByTestId('party-moment')).toContainText(`Time's up! ${nameOf(loser)} lost a life.`),
+    expect(pageOf(p2).getByTestId('party-moment')).toContainText("Time's up! You lost a life. Round over."),
+    expect(pageOf(p1).getByTestId('party-moment')).toContainText(`Time's up! ${nameOf(p2)} lost a life. Round over.`),
   ])
-  // Every screen shows the same three, and they are the ones the shared seed picks from what was said (nothing).
+  // Every screen shows the same three, and they are the ones the shared seed picks from what was said.
   expect(guestFits).toEqual(hostFits)
-  expect(timeout.last_event?.said).toEqual([])
-  const category2 = (await rest<{ parts: Category }[]>(
-    `party_categories?room_id=eq.${roomId}&game_no=eq.${round2.game_no}&deck_no=eq.${round2.category_no}&select=parts`,
-  ))[0].parts
-  const expected = alsoFit(category2, DATASET, new Set(), `${roomId}|${round2.game_no}|2`, 3).map((p) => p.id)
+  const said = lapEnd.last_event?.said ?? []
+  expect(said).toHaveLength(1)
+  const category3 = await categoryOf(round3)
+  const saidSpecies = new Set(said.map((id) => BY_ID.get(id)!.dexNumber))
+  const expected = alsoFit(category3, DATASET, saidSpecies, `${roomId}|${round3.game_no}|3`, 3).map((p) => p.id)
   expect(hostFits).toEqual(expected)
   expect(hostFits.every((id) => BY_ID.has(id))).toBe(true)
   // The time's up panel never covers the player rail (desktop and phone), nor the turn box below it. Read in one go, while
@@ -227,17 +273,19 @@ test('two players play a whole game: wrong answer, cleared lap, timeouts, a winn
     expect(boxes.panelTop, 'panel below the rail').toBeGreaterThanOrEqual(boxes.railBottom)
     expect(boxes.panelBottom, 'panel above the turn box').toBeLessThanOrEqual(boxes.turnTop)
   }
+  const round4 = await waitRoom(roomId, (r) => r.round === 4, 'round 4')
+  expect(round4.turn_player_id).toBe(p1)
+  expect(round4.category_no).not.toBe(round3.category_no)
 
-  // ---- Round 3: the failed player starts it, runs out again and is out. The other player wins.
-  const round3 = await waitRoom(roomId, (r) => r.round === 3, 'round 3')
-  expect(round3.turn_player_id).toBe(loser)
+  // ---- Round 4: p1 is down to their last life and runs out on the lap's first turn: they are out, and p2 is the last
+  // one standing, so the game ends at once (mid-lap).
+  psql(`update public.party_players set lives = 1 where id = '${p1}'`)
   const over = await waitRoom(roomId, (r) => r.status === 'over', 'game over', 25_000)
-  const winner = over.winner_id
-  expect(winner).not.toBe(loser)
-  expect(winner).not.toBeNull()
+  expect(over.winner_id).toBe(p2)
+  expect(over.round).toBe(4)
   for (const p of [host.page, guest.page]) await expect(p.locator('[data-screen=over]')).toBeVisible({ timeout: 15_000 })
-  await expect(pageOf(winner).getByTestId('party-winner')).toContainText('You win!')
-  await expect(pageOf(loser).getByTestId('party-winner')).toContainText(`${nameOf(winner)} wins!`)
+  await expect(pageOf(p2).getByTestId('party-winner')).toContainText('You win!')
+  await expect(pageOf(p1).getByTestId('party-winner')).toContainText(`${nameOf(p2)} wins!`)
   await expect(host.page.getByTestId('party-results').locator('tbody tr')).toHaveCount(2)
 
   // ---- Play again: both are back in the lobby of the same room.

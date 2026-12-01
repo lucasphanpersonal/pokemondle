@@ -3,15 +3,16 @@ import { SpriteImg } from '../../components/SpriteImg.tsx'
 import { iconSources, POKEDEX, POKEDEX_BY_ID } from '../../lib/pokedex.ts'
 import { ballPaths, STAR_ART, STAR_PALETTE } from '../../lib/pokeballArt.ts'
 import { BURST_FRAMES, BURST_H, BURST_W, burstPaths } from '../burstArt.ts'
-import { alsoFitIds, clearedFrame, clearedText, timeUpFrame, timeUpText, type TimeUpFrame } from '../moments.ts'
+import { alsoFitIds, clearedFrame, clearedText, roundOverText, timeUpFrame, timeUpText, type TimeUpFrame } from '../moments.ts'
 import { playParty } from '../sounds.ts'
-import type { ClearedEnd, TimeoutEnd } from '../types.ts'
+import type { ClearedEnd, RoundOverEnd, TimeoutEnd } from '../types.ts'
 import { useNow } from '../useNow.ts'
 import { TIMER_CROP, TIMER_POKEMON } from '../game.ts'
 
 /*
- * The end of a round, drawn: time's up (Voltorb swells and bursts, the typed text, "Also fit") and round cleared
- * (the banner and the new tier). The timelines are pure (moments.ts); these components read the shared 50 ms clock
+ * Time's up and the end of a round, drawn: time's up (Voltorb swells and bursts, the typed text, and "Also fit"
+ * when it ended the round), round cleared (the banner with stars, a fanfare and the new tier) and round over (the lap
+ * ended but somebody failed in it: a plain banner, no fanfare). The timelines are pure (moments.ts); these components read the shared 50 ms clock
  * while they play and call onDone when their time is up. Each is a role="status" region: screen readers get the whole
  * sentence at once, sighted players the typed-out copy (whose hidden tail keeps the box its final size from the start).
  */
@@ -101,12 +102,17 @@ interface TimeUpPanelProps {
   endsAt?: number
   meId: string
   reduceMotion: boolean
+  /**
+   * While an early burst waits for the server's event: keep room for "Also fit" (the turn was the lap's last, so it will
+   * likely show). Default true.
+   */
+  expectFits?: boolean
   onDone?: () => void
   className?: string
 }
 
 /** Time's up: Voltorb swells and bursts with a pop, "Time's up! Brock lost a life." types out, then "Also fit:". */
-export function TimeUpPanel({ end, startedAt, eventAt, endsAt, meId, reduceMotion, onDone, className = '' }: TimeUpPanelProps) {
+export function TimeUpPanel({ end, startedAt, eventAt, endsAt, meId, reduceMotion, expectFits = true, onDone, className = '' }: TimeUpPanelProps) {
   const text = end ? timeUpText(end, meId) : "Time's up!"
   const fits = useMemo(() => (end ? alsoFitIds(end, POKEDEX, POKEDEX_BY_ID) : []), [end])
   // The clock runs until the timeline has settled (or until the panel is done).
@@ -129,7 +135,8 @@ export function TimeUpPanel({ end, startedAt, eventAt, endsAt, meId, reduceMotio
 
   const names = fits.map((id) => POKEDEX_BY_ID.get(id)?.name ?? `#${id}`)
   const spoken = end ? `${text}${names.length ? ` Also fit: ${names.join(', ')}.` : ''}` : text
-  const showFits = end === null || fits.length > 0
+  // Mid-lap there is no "Also fit": the round goes on in the same category.
+  const showFits = end === null ? expectFits : fits.length > 0
   return (
     <div
       role="status"
@@ -190,7 +197,7 @@ function Star() {
 }
 
 interface ClearedPanelProps {
-  end: ClearedEnd
+  end: ClearedEnd | RoundOverEnd
   startedAt: number
   endsAt: number
   reduceMotion: boolean
@@ -198,15 +205,20 @@ interface ClearedPanelProps {
   className?: string
 }
 
-/** Round cleared: a fanfare, "Round cleared!" types out, and the new tier when it changed ("Now: Hard"). */
+/**
+ * The end of a lap. Round cleared: a fanfare, "Round cleared!" types out between two stars, and the new tier when it
+ * changed ("Now: Hard"). Round over (somebody failed in the lap): "Round over!" and "New category!" (or the new tier),
+ * no stars and no fanfare.
+ */
 export function ClearedPanel({ end, startedAt, endsAt, reduceMotion, onDone, className = '' }: ClearedPanelProps) {
-  const { title, detail } = clearedText(end)
+  const cleared = end.kind === 'cleared'
+  const { title, detail } = cleared ? clearedText(end) : roundOverText(end)
   const now = useClockUntil(endsAt + 100)
   const frame = clearedFrame(startedAt, title.length, now, reduceMotion)
 
   useEffect(() => {
-    playParty('fanfare')
-  }, [])
+    if (cleared) playParty('fanfare')
+  }, [cleared])
   const finished = now >= endsAt
   useEffect(() => {
     if (finished) onDone?.()
@@ -217,13 +229,13 @@ export function ClearedPanel({ end, startedAt, endsAt, reduceMotion, onDone, cla
       role="status"
       className={`ds-box flex items-center justify-center gap-3 px-3 py-3 sm:px-4 ${className}`}
       data-testid="party-moment"
-      data-kind="cleared"
+      data-kind={end.kind}
     >
       <p className="sr-only">
         {title}
         {detail ? ` ${detail}` : ''}
       </p>
-      <Star />
+      {cleared && <Star />}
       <div className="flex min-w-0 flex-col gap-1 text-center">
         <Typed text={title} letters={frame.letters} className="tx-12 leading-6" />
         {detail && (
@@ -232,7 +244,7 @@ export function ClearedPanel({ end, startedAt, endsAt, reduceMotion, onDone, cla
           </p>
         )}
       </div>
-      <Star />
+      {cleared && <Star />}
     </div>
   )
 }

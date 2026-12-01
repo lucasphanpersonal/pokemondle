@@ -122,38 +122,54 @@ export interface GameView {
   /** This round's valid answers (party_answers of the current game_no and round), newest first. */
   answers: GameAnswer[]
   /**
-   * How the last round ended (party_rooms.last_event), for the time's up and round cleared moments, or null when the
-   * last event wasn't the end of a round (the game's start, an answer, a player leaving).
+   * Everyone else still in has had their turn this round (party_rooms.round_turns), so this turn ends the lap: if it runs
+   * out, the round is over and "Also fit" shows. Missing = not known (treated as false).
+   */
+  lastTurnOfLap?: boolean
+  /**
+   * The last time's up or round end (party_rooms.last_event), for the time's up, round cleared and round over moments,
+   * or null when the last event was neither (the game's start, an answer, a player leaving).
    */
   roundEnd: RoundEnd | null
 }
 
 /**
- * The end of a round, as every screen in the room shows it. Mapped from party_rooms.last_event by toRoundEnd (moments.ts).
- * `key` names the round (game and round number), so the moment plays once however often or late the event arrives.
+ * The end of a turn or a round, as every screen in the room shows it. Mapped from party_rooms.last_event by toRoundEnd
+ * (moments.ts). `key` names it (a round's end by game and round number, a time's up by its turn too, since a round can
+ * have several), so the moment plays once however often or late the event arrives.
  */
-export type RoundEnd = TimeoutEnd | ClearedEnd
+export type RoundEnd = TimeoutEnd | ClearedEnd | RoundOverEnd
 
-/** A player's time ran out (or they left on their turn): they lost a life, or are out. */
+/**
+ * A player's time ran out (or they left on their turn): they lost a life, or are out. Unless it was the lap's last
+ * turn, the round goes on in the same category with the next player (roundOver false).
+ */
 export interface TimeoutEnd {
   kind: 'timeout'
   key: string
-  /** The round that ended. */
+  /** The round the turn was in. */
   round: number
   playerId: string
   nickname: string
   /** Lives left after the loss (0 when out). */
   lives: number
   out: boolean
-  /** The failed round's category (party_categories.parts of the event's deck_no), or null if it hasn't arrived. */
+  /**
+   * This was the lap's last turn (or it ended the game): the round ended with it. False mid-lap, when the same category
+   * goes on, so "Also fit" stays hidden (those answers are still in play).
+   */
+  roundOver: boolean
+  /** The game ended with it (one player or none left). */
+  gameOver: boolean
+  /** The round's category (party_categories.parts of the event's deck_no), or null if it hasn't arrived. */
   category: Category | null
-  /** Dataset ids said in the failed round, so "Also fit" never shows one of them. */
+  /** Dataset ids said in the round so far, so "Also fit" never shows one of them. */
   saidIds: number[]
   /** The "Also fit" seed: the same on every screen (room id, game and round), so everyone sees the same three. */
   seed: string
 }
 
-/** Every living player answered (or the answers ran out): no life lost, the next category is one step harder. */
+/** Everyone in the lap answered (or the answers ran out) and nobody failed: no life lost, the next category comes up. */
 export interface ClearedEnd {
   kind: 'cleared'
   key: string
@@ -161,6 +177,22 @@ export interface ClearedEnd {
   /** The pool ran out before the lap ended. */
   exhausted: boolean
   /** The cleared round's tier and the new round's: "Now: Hard" shows when they differ. */
+  fromTier: TierId | null
+  toTier: TierId
+}
+
+/**
+ * The lap ended with an answer but somebody ran out of time in it: the round is over, not cleared (no fanfare), and the
+ * next category comes up anyway (every completed lap counts toward the tier ramp).
+ */
+export interface RoundOverEnd {
+  kind: 'round_over'
+  key: string
+  round: number
+  /** The pool ran out before the lap ended. */
+  exhausted: boolean
+  /** Turns that ran out in the round. */
+  fails: number
   fromTier: TierId | null
   toTier: TierId
 }

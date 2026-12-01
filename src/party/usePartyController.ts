@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { POKEDEX, POKEDEX_BY_ID } from '../lib/pokedex.ts'
 import { friendlyError } from './api.ts'
-import { speciesLeftFor } from './game.ts'
+import { isLastTurnOfLap, speciesLeftFor } from './game.ts'
 import { hardestCleared, resultPlayers, toRoundEnd } from './moments.ts'
 import { shownSettings, type SettingsDraft } from './optimistic.ts'
 import type { AnswerRow, CategoryRow, PartyState, PlayerRow, RoomRow } from './state.ts'
@@ -62,6 +62,12 @@ export function toGameView(
     playerId: a.player_id,
     nickname: byId.get(a.player_id)?.nickname ?? 'Someone',
   }))
+  // Who has had their turn this round: the server's list (before it had one, the players who answered).
+  const lastTurnOfLap = isLastTurnOfLap(
+    seated.map((p) => ({ id: p.id, out: p.is_out })),
+    room.turn_player_id,
+    room.round_turns ?? answers.map((a) => a.player_id),
+  )
   return {
     code,
     round: room.round,
@@ -78,6 +84,7 @@ export function toGameView(
     seconds: room.turn_seconds ?? category.seconds,
     startLives: room.lives,
     answers: said,
+    lastTurnOfLap,
     roundEnd,
   }
 }

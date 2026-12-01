@@ -473,6 +473,26 @@ describe('the deck without Realtime', () => {
     expect(s.categories['1:1'].result).toBe('cleared')
   })
 
+  it('marks a category failed on a time up mid-lap (the round goes on) and on a round over', () => {
+    let s = run(initialPartyState(ROOM), snap({ categories: [cat(1, 1), cat(1, 2)] }))
+    s = run(
+      s,
+      change('party_rooms', 'UPDATE', playingRoom({
+        round: 1, category_no: 1, turn_no: 6, last_activity: '2026-11-27T10:00:02.000Z',
+        last_event: { kind: 'timeout', round: 1, turn_no: 5, round_over: false, player_id: 'p1', lives: 2, out: false, deck_no: 1 },
+      })),
+    )
+    expect(s.categories['1:1'].result).toBe('failed')
+    s = run(
+      s,
+      change('party_rooms', 'UPDATE', playingRoom({
+        round: 3, category_no: 3, turn_no: 9, last_activity: '2026-11-27T10:00:04.000Z',
+        last_event: { kind: 'round_over', round: 2, player_id: 'p2', deck_no: 2, exhausted: false, fails: 1 },
+      })),
+    )
+    expect(s.categories['1:2'].result).toBe('failed')
+  })
+
   it('a deck read that lands after the event is marked too, and a stale read never clears a marked result', () => {
     const ended = playingRoom({
       round: 2, category_no: 2, turn_no: 6, last_activity: '2026-11-27T10:00:02.000Z',
