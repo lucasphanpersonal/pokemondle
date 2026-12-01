@@ -88,7 +88,7 @@ select is(pg_temp.turn((select id from r1)), (select b from s), 'used pokemon ke
 select throws_ok(
   format('insert into public.party_answers (room_id, game_no, round, player_id, pokemon_id, species) values (%L, 1, 1, %L, 4, 4)',
          (select id from r1), (select c from s)),
-  '23505', null, 'unique constraint: one answer per pokemon per round (forms of a species are separate: 60_party_forms)');
+  '23505', null, 'unique constraint: one answer per pokemon per round (forms of a species are separate: 61_party_forms)');
 
 -- ------------------------------------------------ grace boundary (on time) ----
 select pg_temp.expire((select id from r1), 300);

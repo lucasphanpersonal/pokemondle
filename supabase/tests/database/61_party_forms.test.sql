@@ -1,4 +1,4 @@
--- Party: each form is its own answer (migration 20261201200000_party_forms.sql). Rolled back at the end.
+-- Party: each form is its own answer (migration 20261201210000_party_forms.sql). Rolled back at the end.
 begin;
 select no_plan();
 select set_config('party.lead_seconds', '0', true);
