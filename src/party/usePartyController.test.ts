@@ -66,6 +66,11 @@ describe('toGameView', () => {
     expect(view.left).toBeGreaterThan(0)
   })
 
+  it('carries the lead-in end (starts_at in local time) to the screen', () => {
+    expect(toGameView('KPZW', room, [player('a', 0)], category, [], 'a', 123, null, 77)!.startsAt).toBe(77)
+    expect(toGameView('KPZW', room, [player('a', 0)], category, [], 'a', 123)!.startsAt).toBeNull()
+  })
+
   it("knows when the turn is the lap's last: everyone else still in has had theirs (round_turns)", () => {
     const players = [player('a', 0), player('b', 1), player('c', 2)]
     const at = (turns: string[] | undefined, turn = 'b', ps = players) =>

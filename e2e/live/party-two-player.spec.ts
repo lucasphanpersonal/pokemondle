@@ -45,6 +45,10 @@ interface Room {
   turn_no: number
   category_no: number | null
   turn_player_id: string | null
+  round_starter: string | null
+  starts_at: string | null
+  deadline: string | null
+  turn_seconds: number | null
   winner_id: string | null
   last_event: { kind: string; round?: number; player_id?: string; said?: number[]; out?: boolean; round_over?: boolean } | null
 }
@@ -109,7 +113,8 @@ const seatOf = async (page: Page) =>
  */
 async function pick(page: Page, pokemon: Pokemon, action: 'Guess' | 'Queue') {
   const box = page.getByLabel('Guess a Pokémon')
-  await expect(box).toBeEnabled()
+  // A new round opens with a 3 s lead-in (and the round-end moment before it), so allow for it.
+  await expect(box).toBeEnabled({ timeout: 15_000 })
   await expect(page.getByTestId('party-search').getByRole('button', { name: action, exact: true })).toBeVisible()
   await box.fill(pokemon.name)
   await expect(page.getByRole('option').first()).toContainText(pokemon.name)
@@ -176,6 +181,18 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
   psql(`update public.party_categories set seconds = ${SHORT_SECONDS} where room_id = '${roomId}' and game_no = ${started.game_no} and deck_no >= 2`)
   for (const p of [host.page, guest.page]) await expect(p.locator('[data-screen=game]')).toBeVisible()
 
+  // ---- The lead-in: the first turn's timer starts 3 s after Start, and both screens count 3, 2, 1, Go! until then.
+  expect(started.starts_at).not.toBeNull()
+  expect(Date.parse(started.deadline!) - Date.parse(started.starts_at!)).toBe(started.turn_seconds! * 1000)
+  await Promise.all(
+    [host.page, guest.page].map((p) => expect(p.getByTestId('party-countdown')).toBeVisible({ timeout: 5_000 })),
+  )
+  // The starter's box stays locked while it counts.
+  await expect(pageOf(started.turn_player_id).getByLabel('Guess a Pokémon')).toBeDisabled()
+  await Promise.all(
+    [host.page, guest.page].map((p) => expect(p.getByTestId('party-countdown')).toHaveCount(0, { timeout: 10_000 })),
+  )
+
   // ---- Round 1: a wrong answer costs time only; meanwhile the second player (the guest, when the host starts) queues
   // two answers during the first player's turn: one that doesn't fit, then a good one. The first player answers, and
   // when the second player's turn starts their page sends the queued good answer by itself (skipping the other with a
@@ -231,6 +248,9 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
   ])
   // The queue is empty now (and stays so: the category changed).
   await expect(pageOf(second).getByTestId('party-queue').locator('button')).toHaveCount(0)
+  // The starter rotates: round 2 is started by the other player, not by whoever finished the lap (round 1's starter again).
+  expect(round2.turn_player_id).not.toBe(started.turn_player_id)
+  expect(round2.round_starter).toBe(round2.turn_player_id)
   expect(await rest<{ lives: number }[]>(`party_players?room_id=eq.${roomId}&lives=eq.4&select=lives`)).toHaveLength(2)
 
   // ---- Round 2: the player on turn lets the forced short timer run out. They lose a life, but the round goes on: the
@@ -252,8 +272,7 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
     await expect(p.getByTestId('party-also-fit')).toHaveCount(0)
   }
   // The next player answers in the same category: the lap is done, with a failure in it, so the round is over (not
-  // cleared) and a new category comes up, started by the next player in order (not the one who failed... who is next
-  // here anyway with two players).
+  // cleared) and a new category comes up, started by the player after round 2's starter (p1), so p2.
   const used2 = await usedSpecies(midLap)
   const right2 = fittingEntries(await categoryOf(midLap), DATASET).find((p) => TYPEABLE.has(p) && !used2.has(p.dexNumber))!
   await say(pageOf(p2), right2)
@@ -266,26 +285,27 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
   await expect(host.page.locator('[data-testid=party-moment][data-kind=round_over]')).toContainText('Round over!')
   const round3 = await waitRoom(roomId, (r) => r.round === 3 && r.last_event?.kind === 'round_over', 'round 2 over')
   expect(round3.category_no).not.toBe(round2.category_no)
-  expect(round3.turn_player_id).toBe(p1)
+  expect(round3.turn_player_id).toBe(p2)
+  expect(round3.round_starter).toBe(p2)
   expect((await rest<{ result: string }[]>(
     `party_categories?room_id=eq.${roomId}&game_no=eq.${round2.game_no}&deck_no=eq.${round2.category_no}&select=result`,
   ))[0].result).toBe('failed')
 
-  // ---- Round 3: p1 answers, then p2 lets the timer run out on the lap's last turn: time's up says the round is over and
+  // ---- Round 3 (p2 starts, then p1): p2 answers, then p1 lets the timer run out on the lap's last turn: time's up says the round is over and
   // every screen shows the same three "Also fit".
   {
     const category = await categoryOf(round3)
     const right = fittingEntries(category, DATASET).find((p) => TYPEABLE.has(p))!
-    await say(pageOf(p1), right)
+    await say(pageOf(p2), right)
   }
   const lapEnd = await waitRoom(roomId, (r) => r.last_event?.kind === 'timeout' && r.last_event.round === 3, 'round 3: last turn ran out', 25_000)
-  expect(lapEnd.last_event?.player_id).toBe(p2)
+  expect(lapEnd.last_event?.player_id).toBe(p1)
   expect(lapEnd.last_event?.round_over).toBe(true)
   const [hostFits, guestFits] = await Promise.all([
     alsoFitOn(host.page),
     alsoFitOn(guest.page),
-    expect(pageOf(p2).getByTestId('party-moment')).toContainText("Time's up! You lost a life. Round over."),
-    expect(pageOf(p1).getByTestId('party-moment')).toContainText(`Time's up! ${nameOf(p2)} lost a life. Round over.`),
+    expect(pageOf(p1).getByTestId('party-moment')).toContainText("Time's up! You lost a life. Round over."),
+    expect(pageOf(p2).getByTestId('party-moment')).toContainText(`Time's up! ${nameOf(p1)} lost a life. Round over.`),
   ])
   // Every screen shows the same three, and they are the ones the shared seed picks from what was said.
   expect(guestFits).toEqual(hostFits)
@@ -311,7 +331,7 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
     expect(boxes.panelBottom, 'panel above the turn box (and the search box under it)').toBeLessThanOrEqual(boxes.turnTop)
   }
   const round4 = await waitRoom(roomId, (r) => r.round === 4, 'round 4')
-  expect(round4.turn_player_id).toBe(p1)
+  expect(round4.turn_player_id).toBe(p1) // the next one after round 3's starter (p2): the rotation comes back round to p1
   expect(round4.category_no).not.toBe(round3.category_no)
 
   // ---- Round 4: p1 is down to their last life and runs out on the lap's first turn: they are out, and p2 is the last

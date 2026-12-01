@@ -191,7 +191,7 @@ transaction that locks the room row (`select ... for update`).
 
 | Table | Holds | anon / browsers |
 | --- | --- | --- |
-| `party_rooms` | `id`, `host_id`, `status` (`lobby`, `playing`, `over`), settings `lives` (1-5) and `start_tier`, `game_no` (1 for the first game), `round` (1-based, 0 in the lobby), `category_no` (the `party_categories.deck_no` this round plays), `turn_player_id`, `turn_no` (+1 on every turn), `turn_seconds`, `turn_started_at`, `deadline`, `round_turns` (uuid[]: players who have had their turn this round), `round_fails` (turns that ran out this round), `winner_id`, `last_event`, `last_activity` | select + Realtime |
+| `party_rooms` | `id`, `host_id`, `status` (`lobby`, `playing`, `over`), settings `lives` (1-5) and `start_tier`, `game_no` (1 for the first game), `round` (1-based, 0 in the lobby), `category_no` (the `party_categories.deck_no` this round plays), `turn_player_id`, `turn_no` (+1 on every turn), `turn_seconds`, `turn_started_at`, `deadline`, `round_turns` (uuid[]: players who have had their turn this round), `round_fails` (turns that ran out this round), `round_starter` (who started this round: the next round starts with the next living seat after them), `game_first_starter` (who started round 1 of the last game), `starts_at` (when the turn's lead-in ends and its timer starts: `deadline = starts_at + turn_seconds`), `winner_id`, `last_event`, `last_activity` | select + Realtime |
 | `party_players` | `id`, `room_id`, `nickname`, `icon` (a starter's dex number), `joined_at`, `seat` (0-7 turn order; null = watching or lobby), `lives`, `is_out`, `answers_given`, `gone_at` / `gone_reason` (`left`, `removed`, `dropped`) | select + Realtime (no token, no last_seen) |
 | `party_categories` | the dealt deck: `room_id`, `game_no`, `deck_no` (1 = round 1), `parts` (the engine's `Category` JSON), `tier`, `pool`, `seconds`, `result` (`cleared` / `failed` once its round ends) | select only (not in Realtime since migration 20261128160000) |
 | `party_answers` | `room_id`, `game_no`, `round`, `player_id`, `pokemon_id`, `species`, `created_at`; unique `(room_id, game_no, round, species)` | select + Realtime |
@@ -246,7 +246,7 @@ doesn't match the player (or a player not in that room, or already gone where it
 | `party_rejoin(p_player_id uuid, p_token text)` | service | `{ok, room_id, code, player_id, nickname, icon, status, server_time}` (no token); `bad_token`. Counts as a heartbeat. |
 | `party_settings(p_room_id, p_player_id, p_token, p_lives int, p_start_tier text)` | service | `{ok, room}` (`room`: the `party_rooms` row after the change); `not_host`, `not_lobby`, `bad_settings` |
 | `party_start(p_room_id, p_player_id, p_token, p_deck jsonb)` | service | `{ok, game_no, players}`; `not_host`, `not_lobby`, `too_few_players` (< 2 present), `bad_deck` |
-| `party_apply_answer(p_room_id, p_player_id, p_token, p_pokemon_id int, p_species int, p_pool_exhausted boolean = false)` | service | `{ok, result: 'passed', 'cleared' or 'round_over', round, turn_player_id, deadline, turn_no, room, answer}` (`room`: the `party_rooms` row after the answer; `answer`: the `party_answers` row it added); `not_playing`, `not_your_turn`, `already_used`, `bad_answer`, `too_late` (see below) |
+| `party_apply_answer(p_room_id, p_player_id, p_token, p_pokemon_id int, p_species int, p_pool_exhausted boolean = false)` | service | `{ok, result: 'passed', 'cleared' or 'round_over', round, turn_player_id, deadline, turn_no, room, answer}` (`room`: the `party_rooms` row after the answer; `answer`: the `party_answers` row it added); `not_playing`, `not_your_turn`, `already_used`, `bad_answer`, `not_yet`, `too_late` (see below) |
 | `party_answer_context(p_room_id uuid)` | service | read only: `{status, game_no, round, category_no, turn_player_id, parts, used}` (`parts`: the current category, null if none; `used`: this round's species), or null for an unknown room. What checking an answer needs, in one read. |
 | `party_leave(p_room_id, p_player_id, p_token)` | service | `{ok}`; `bad_token` |
 | `party_remove(p_room_id, p_player_id, p_token, p_target_id uuid)` | service | `{ok}`; `not_host`, `no_player` (unknown, self, or already removed) |
@@ -264,13 +264,21 @@ cleared or over, so the tier keeps rising lap by lap.
 ### The turn rules SQL enforces
 
 - **Start:** up to 8 present players (`gone_at` null, longest-joined first) get shuffled seats 0..n-1 with the room's `lives`; seat 0
-  starts round 1 with `deadline = now() + seconds`.
-- **Answer:** refused unless the game is playing, it is this player's turn, and `now() <= deadline + 300 ms` (server clock, at the
+  starts round 1 with `deadline = now() + seconds`. A first game's seat 0 is random; after Play again seat 0 is the player who
+  joined after the previous game's first starter (`game_first_starter`, join order, wrapping), so the first turn rotates too
+  (migration 20261201180000).
+- **Lead-in:** `party__begin_round` (round 1 of a game, and every new round) sets `starts_at = now() + 3 s` (plus 2.5 s after a time's up or
+  1.5 s after a cleared / over round, the moment the clients play first) and `deadline = starts_at + seconds`. An answer before
+  `starts_at - 300 ms` is refused with `not_yet` (409; refused, not held, because every client locks the box until Go). Turns that
+  pass on mid-lap have no lead-in. Timeouts and the grace use the real `deadline`. The session setting `party.lead_seconds` (direct
+  database sessions only; the pgTAP tests set it to 0, `41_party_lead_in` runs without it) overrides the lead-in.
+- **Answer:** refused unless the game is playing, it is this player's turn, `now() + 300 ms >= starts_at`, and `now() <= deadline + 300 ms` (server clock, at the
   start of the transaction). A species already answered this round gives `already_used` (backed by the unique constraint); the turn
   and timer are unchanged. Otherwise the answer is recorded, `answers_given` goes up, the player is added to `round_turns`, and the
   turn passes to the next player in the turn order with a fresh deadline. When everyone in the turn order has had their turn this
   round (a full lap: everyone in it is in `round_turns`), or `p_pool_exhausted` is true, the round ends and the next round (the next
-  deck entry) starts with the next player after the answerer. It is **cleared** when no turn ran out in it (`round_fails` = 0), else
+  deck entry) starts with the next living player in seat order after the previous round's starter (`round_starter`; not the answerer),
+  whatever happened in the lap. It is **cleared** when no turn ran out in it (`round_fails` = 0), else
   **over** (`round_over`; deck entry `failed`).
 - **Too late:** an answer after `deadline + 300 ms` is refused with `too_late` and the turn is timed out in the same transaction (the
   reply carries the timeout event under `timeout`).
@@ -279,7 +287,7 @@ cleared or over, so the tier keeps rising lap by lap.
   `turn_no`). The turn player loses a life (out at 0), the turn counts as theirs (`round_turns`, `round_fails` + 1) and the deck entry
   is marked `failed`. With one player (or none) left in the turn order the game is `over` at once (even mid-lap) and `winner_id` is that
   player. Otherwise, if everyone in the turn order has had their turn, the round is over and the next round (the next deck entry)
-  starts with the next player in order after the failed one; if not, the round goes on: the next player in the turn order gets a
+  starts the same way (next living seat after `round_starter`, not the failed player); if not, the round goes on: the next player in the turn order gets a
   fresh turn in the **same category**. A player who went out or left mid-lap is no longer in the turn order, so they are skipped.
 - **Gone:** leaving, being removed, or no heartbeat for 60 s (cron) takes a player out of the turn order for the rest of the game; they
   keep their lives for the result screen. If it was their turn, that counts as a timeout. A dropped player whose heartbeat returns is
@@ -319,7 +327,7 @@ What the function must do, and what it can rely on SQL for:
    exhausted)`. SQL then decides the turn, the deadline (with the grace), the "already used" race, lives and rounds, so a stale read
    by the function does no harm.
 5. **Errors.** Suggested replies for `{ok:false}` codes: `bad_token` 401; `not_host`, `not_your_turn` 403; `no_room`, `no_player` 404;
-   `not_lobby`, `not_playing`, `not_over`, `room_full`, `too_few_players`, `already_used`, `too_late` 409; `bad_nickname`,
+   `not_lobby`, `not_playing`, `not_over`, `room_full`, `too_few_players`, `already_used`, `too_late`, `not_yet` 409; `bad_nickname`,
    `bad_settings`, `bad_deck`, `bad_answer` 400. A thrown SQL error is a 500.
 6. **Not the function's job:** timeouts (clients call `party_timeout` at zero, cron backs them up), heartbeats (clients call
    `party_heartbeat` every 4 s; it returns `server_time` for the clock offset), and Realtime (clients subscribe to the room,
@@ -392,7 +400,7 @@ first.
 
 **Statuses.** `400` bad field or JSON (`invalid_json`, `invalid_body`, `unknown_action`, the field errors above, `bad_settings`, `bad_deck`, `bad_answer`);
 `401 bad_token`; `403 forbidden` (origin), `not_host`, `not_your_turn`; `404 no_room`, `no_player`; `405 method_not_allowed`; `409 not_lobby`, `not_playing`,
-`not_over`, `room_full`, `too_few_players`, `already_used`, `too_late`; `413 too_large`; `429 rate_limited`; `500 server_error` (a database error;
+`not_over`, `room_full`, `too_few_players`, `already_used`, `too_late`, `not_yet`; `413 too_large`; `429 rate_limited`; `500 server_error` (a database error;
 only its code is logged, never a token or the message).
 
 **Caps.** `create`: 20 per network per hour; `join`: 120 per network per hour (`party_network_hit` with `sha256(salt|ip|<ip>)`, the same daily

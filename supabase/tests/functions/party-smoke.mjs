@@ -82,8 +82,10 @@ assert.equal((await call({ action: 'start', room_id: host.room_id, player_id: gu
 const started = await call({ action: 'start', room_id: host.room_id, player_id: host.player_id, token: host.token })
 assert.equal(started.status, 200, JSON.stringify(started.body))
 
-const [room] = await rest(`party_rooms?id=eq.${host.room_id}&select=status,turn_player_id,round`)
+const [room] = await rest(`party_rooms?id=eq.${host.room_id}&select=status,turn_player_id,round,starts_at,deadline,turn_seconds`)
 assert.equal(room.status, 'playing')
+// The first turn has a 3 s lead-in: its timer starts at starts_at.
+assert.equal(Date.parse(room.deadline) - Date.parse(room.starts_at), room.turn_seconds * 1000)
 const players = { [host.player_id]: host, [guest.player_id]: guest }
 const turn = players[room.turn_player_id]
 const waiting = turn === host ? guest : host
@@ -95,8 +97,15 @@ assert.equal(early.body.error, 'not_your_turn')
 
 // Wrong answers are free: keep trying until one fits the category.
 let passed
+let refusedEarly = false
 for (const p of dataset) {
-  const r = await call({ action: 'answer', room_id: host.room_id, player_id: turn.player_id, token: turn.token, pokemon_id: p.id })
+  let r = await call({ action: 'answer', room_id: host.room_id, player_id: turn.player_id, token: turn.token, pokemon_id: p.id })
+  if (!refusedEarly && r.status === 409 && r.body.error === 'not_yet') {
+    // A fitting answer before Go is refused; wait for Go (plus the grace) and send it again.
+    refusedEarly = true
+    await new Promise((done) => setTimeout(done, Math.max(0, Date.parse(room.starts_at) - Date.now()) + 400))
+    r = await call({ action: 'answer', room_id: host.room_id, player_id: turn.player_id, token: turn.token, pokemon_id: p.id })
+  }
   assert.equal(r.status, 200, JSON.stringify(r.body))
   if (r.body.ok) {
     passed = r.body
@@ -105,6 +114,7 @@ for (const p of dataset) {
   assert.equal(r.body.error, 'wrong_answer')
 }
 assert(passed, 'no Pokémon fit the first category')
+assert(refusedEarly, 'an answer before Go is refused with not_yet')
 assert.equal(passed.result, 'passed')
 assert.equal(passed.turn_player_id, waiting.player_id)
 // The reply carries the rows it wrote: the room after the answer and the answer itself.
