@@ -166,7 +166,7 @@ describe('checkAnswer and its reasons', () => {
     const reasons: [Part, string][] = [
       [{ kind: 'type', value: 'Water' }, "Charmander isn't a Water type"],
       [{ kind: 'type', value: 'Electric' }, "Charmander isn't an Electric type"],
-      [{ kind: 'pure', value: 'Water' }, "Charmander isn't a pure Water type"],
+      [{ kind: 'pure', value: 'Water' }, "Charmander isn't a monotype Water Pokémon"],
       [{ kind: 'pair', value: ['Bug', 'Flying'] }, "Charmander isn't Bug and Flying"],
       [{ kind: 'gen', value: 4 }, "Charmander isn't Gen 4"],
       [{ kind: 'color', value: 'Blue' }, "Charmander isn't Blue"],
@@ -195,7 +195,7 @@ describe('labels', () => {
   })
   it('reads naturally for each shape', () => {
     expect(categorySentence([{ kind: 'type', value: 'Ice' }])).toBe('an Ice type')
-    expect(categorySentence([{ kind: 'pure', value: 'Fire' }])).toBe('a pure Fire type')
+    expect(categorySentence([{ kind: 'pure', value: 'Fire' }])).toBe('a monotype Fire Pokémon')
     expect(categorySentence([{ kind: 'pair', value: ['Bug', 'Flying'] }])).toBe('a Bug and Flying type')
     expect(categorySentence([{ kind: 'gen', value: 4 }])).toBe('a Gen 4 Pokémon')
     expect(categorySentence([{ kind: 'color', value: 'Pink' }])).toBe('a Pink Pokémon')
