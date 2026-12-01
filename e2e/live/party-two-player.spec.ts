@@ -82,11 +82,11 @@ async function categoryOf(room: Room): Promise<Category> {
   return row.parts
 }
 
-async function usedSpecies(room: Room): Promise<Set<number>> {
-  const rows = await rest<{ species: number }[]>(
-    `party_answers?room_id=eq.${room.id}&game_no=eq.${room.game_no}&round=eq.${room.round}&select=species`,
+async function usedIds(room: Room): Promise<Set<number>> {
+  const rows = await rest<{ pokemon_id: number }[]>(
+    `party_answers?room_id=eq.${room.id}&game_no=eq.${room.game_no}&round=eq.${room.round}&select=pokemon_id`,
   )
-  return new Set(rows.map((r) => r.species))
+  return new Set(rows.map((r) => r.pokemon_id))
 }
 
 /** Runs SQL as the local stack's superuser. Local only: the live project's database password is never in CI. */
@@ -217,7 +217,7 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
   const category1 = await categoryOf(r1)
   const fits1 = fittingEntries(category1, DATASET).filter((p) => TYPEABLE.has(p))
   const firstAnswer = fits1[0]
-  const queued = fits1.find((p) => p.dexNumber !== firstAnswer.dexNumber)!
+  const queued = fits1.find((p) => p.id !== firstAnswer.id)!
   const misfit = DATASET.find((p) => TYPEABLE.has(p) && !checkAnswer(category1, p, new Set()).ok)!
   const misfitCheck = checkAnswer(category1, misfit, new Set())
   const misfitReason = misfitCheck.ok ? '' : misfitCheck.reason
@@ -229,7 +229,7 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
     await expect(page.getByTestId('party-queue').locator('button')).toHaveCount(2)
     await expect(page.getByTestId('party-queue').locator('button').nth(1)).toHaveAttribute('data-pokemon-id', String(queued.id))
     // Queuing sends nothing.
-    expect(await usedSpecies(await getRoom(roomId))).toEqual(new Set())
+    expect(await usedIds(await getRoom(roomId))).toEqual(new Set())
   }
   {
     const page = pageOf(first)
@@ -306,8 +306,8 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
   }
   // The next player answers in the same category: the lap is done, with a failure in it, so the round is over (not
   // cleared) and a new category comes up, started by the player after round 2's starter (p1), so p2.
-  const used2 = await usedSpecies(midLap)
-  const right2 = fittingEntries(await categoryOf(midLap), DATASET).find((p) => TYPEABLE.has(p) && !used2.has(p.dexNumber))!
+  const used2 = await usedIds(midLap)
+  const right2 = fittingEntries(await categoryOf(midLap), DATASET).find((p) => TYPEABLE.has(p) && !used2.has(p.id))!
   await say(pageOf(p2), right2)
   // The answer that ended the round shows on the other screen too (it used to be skipped for the next category).
   await Promise.all([
@@ -345,8 +345,8 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
   const said = lapEnd.last_event?.said ?? []
   expect(said).toHaveLength(1)
   const category3 = await categoryOf(round3)
-  const saidSpecies = new Set(said.map((id) => BY_ID.get(id)!.dexNumber))
-  const expected = alsoFit(category3, DATASET, saidSpecies, `${roomId}|${round3.game_no}|3`, 3).map((p) => p.id)
+  const saidIds = new Set(said)
+  const expected = alsoFit(category3, DATASET, saidIds, `${roomId}|${round3.game_no}|3`, 3).map((p) => p.id)
   expect(hostFits).toEqual(expected)
   expect(hostFits.every((id) => BY_ID.has(id))).toBe(true)
   // The time's up panel never covers the player rail (desktop and phone), nor the turn box and search box below it. Read in one go, while

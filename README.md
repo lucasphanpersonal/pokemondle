@@ -58,7 +58,7 @@ takes them out for good).
 
 On your turn the box prompts "Name a Pokémon!" and is focused. On anyone else's turn it **queues** instead ("Queue an
 answer", button "Queue"): up to 3 answers (`queue.ts`), shown as chips under the box in the order they'll be tried; tap
-one to take it out. A species already said this round can't be queued, but a wrong answer can (the queue never checks an
+one to take it out. A Pokémon already said this round (that exact form; other forms are separate answers) can't be queued, but a wrong answer can (the queue never checks an
 answer for free). When your turn starts, the page sends the first queued answer that still passes the category engine's
 check, once for that turn; the ones before it (said meanwhile, or not fitting) are dropped with a short note
 ("Skipped: Charmander was already said."). If none pass, you type as usual; a refusal from the server ("Too late!")
@@ -108,7 +108,7 @@ Voltorb swells and bursts in a pixel explosion drawn in code (`burstGrid` in `bu
 smoke cloud, which stays once the burst is spent) with a pop, and
 "Time's up! Brock lost a life." (or "…is out!", "You…" on their own screen) types out. Mid-lap that's all, and play goes
 on in the same category (no "Also fit": those answers are still in play). On the lap's last turn the text adds "Round
-over." and "Also fit:" shows three species that fit and nobody said, picked by `alsoFit` with a seed every screen
+over." and "Also fit:" shows three answers that fit and nobody said, picked by `alsoFit` with a seed every screen
 shares (room id, game and round) and the round's answers as the server lists them in the event, so everyone sees the
 same three (the names as one line that wraps between words, then the sprites). The countdown reaching zero on screen starts the
 burst straight away (keeping room for "Also fit" only when it is the lap's last turn, `GameView.lastTurnOfLap`); the
@@ -185,7 +185,7 @@ src/lib/                      dataset + search, Pokédex entry fetch (dexEntry.t
 src/config/gameConfig.ts      game settings, including which form categories are enabled
 src/config/uiConfig.ts        tile animation timing
 src/config/partyConfig.ts     Party mode numbers: tiers, turn time choices (10/15/20/30 s, default 20), lives, pool rules, grace, deck size, room code letters
-src/lib/party/categories.ts   Party category engine (pure, shared with the Edge Function later): parts, species pools, answer check, labels, seeded deck dealer; tested in categories.test.ts
+src/lib/party/categories.ts   Party category engine (pure, shared with the Edge Function later): parts, answer pools (each form counts), answer check, labels, seeded deck dealer; tested in categories.test.ts
 src/lib/rng.ts                 seeded hash and PRNG (hashString, mulberry32), used by daily.ts and the Party engine
 scripts/syncPartyShared.ts     npm run party:sync: copies the engine (src/lib/party, src/lib/rng.ts, src/config/partyConfig.ts, src/types/pokemon.ts) and a slim dataset into supabase/functions/_shared/party/; scripts/lib/partyShared.ts builds the copies (pure, tested via src/lib/party/sharedDrift.test.ts)
 supabase/functions/party/        the Party Edge Function: handler.ts (pure request handling, unit-tested with a fake database in handler.test.ts) and index.ts (Deno wiring); API in supabase/README.md, "Party Edge Function"

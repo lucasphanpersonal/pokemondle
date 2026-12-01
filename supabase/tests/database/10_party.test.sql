@@ -82,13 +82,13 @@ select is(pg_temp.turn((select id from r1)), (select b from s), 'turn moves to t
 select is((select count(*)::int from public.party_answers where room_id = (select id from r1)), 1, 'answer recorded');
 select is((select answers_given from public.party_players where id = (select a from s)), 1, 'answers_given counted');
 
--- Species already used this round.
-select is((pg_temp.ans((select id from r1), (select b from s), 4)->>'error'), 'already_used', 'used species refused');
-select is(pg_temp.turn((select id from r1)), (select b from s), 'used species keeps the turn');
+-- Pokemon already used this round.
+select is((pg_temp.ans((select id from r1), (select b from s), 4)->>'error'), 'already_used', 'used pokemon refused');
+select is(pg_temp.turn((select id from r1)), (select b from s), 'used pokemon keeps the turn');
 select throws_ok(
-  format('insert into public.party_answers (room_id, game_no, round, player_id, pokemon_id, species) values (%L, 1, 1, %L, 9, 4)',
+  format('insert into public.party_answers (room_id, game_no, round, player_id, pokemon_id, species) values (%L, 1, 1, %L, 4, 4)',
          (select id from r1), (select c from s)),
-  '23505', null, 'unique constraint: one answer per species per round');
+  '23505', null, 'unique constraint: one answer per pokemon per round (forms of a species are separate: 61_party_forms)');
 
 -- ------------------------------------------------ grace boundary (on time) ----
 select pg_temp.expire((select id from r1), 300);

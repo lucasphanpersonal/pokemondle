@@ -195,7 +195,7 @@ transaction that locks the room row (`select ... for update`).
 | `party_rooms` | `id`, `host_id`, `status` (`lobby`, `playing`, `over`), settings `lives` (1-5), `start_tier` and `turn_time` (seconds per turn: 10, 15, 20 or 30, default 20; Play again keeps it), `game_no` (1 for the first game), `round` (1-based, 0 in the lobby), `category_no` (the `party_categories.deck_no` this round plays), `turn_player_id`, `turn_no` (+1 on every turn), `turn_seconds`, `turn_started_at`, `deadline`, `round_turns` (uuid[]: players who have had their turn this round), `round_fails` (turns that ran out this round), `round_starter` (who started this round: the next round starts with the next living seat after them), `game_first_starter` (who started round 1 of the last game), `starts_at` (when the turn's lead-in ends and its timer starts: `deadline = starts_at + turn_seconds`), `winner_id`, `last_event`, `last_activity` | select + Realtime |
 | `party_players` | `id`, `room_id`, `nickname`, `icon` (a starter's dex number), `joined_at`, `seat` (0-7 turn order; null = watching or lobby), `lives`, `is_out`, `answers_given`, `gone_at` / `gone_reason` (`left`, `removed`, `dropped`) | select + Realtime (no token, no last_seen) |
 | `party_categories` | the dealt deck: `room_id`, `game_no`, `deck_no` (1 = round 1), `parts` (the engine's `Category` JSON), `tier`, `pool`, `seconds` (always the room's `turn_time` at Start, set by a before-insert trigger), `result` (`cleared` / `failed` once its round ends) | select only (not in Realtime since migration 20261128160000) |
-| `party_answers` | `room_id`, `game_no`, `round`, `player_id`, `pokemon_id`, `species`, `created_at`; unique `(room_id, game_no, round, species)` | select + Realtime |
+| `party_answers` | `room_id`, `game_no`, `round`, `player_id`, `pokemon_id`, `species`, `created_at`; unique `(room_id, game_no, round, pokemon_id)`: a form is its own answer, `species` (the dex number) is kept for reference only | select + Realtime |
 | `party_misses` | wrong guesses shown live to the room (migration 20261201200000): `room_id`, `game_no`, `round`, `turn_no`, `player_id`, `pokemon_id`, `species`, `why` (`part` / `used`), `reason` (the engine's sentence, at most 120 characters), `created_at`. Display only; at most 3 per player per turn; kept until the room is cleaned up | select + Realtime (clients use inserts only) |
 | `party_tokens` | `player_id`, `token_hash` (sha256 hex), `last_seen` | nothing |
 | `party_room_codes` | `code` (4 letters from `BCDFGHJKMNPQRSTVWXYZ`), `room_id` | nothing (so nobody can list open rooms) |
@@ -224,7 +224,7 @@ ran out, but `fails` turns ran out in it), `{"kind":"timeout","round","turn_no",
 (`turn_no`: the turn that ran out; `round_over`: false mid-lap, when the round goes on in the same category, true when it was the lap's
 last turn), `{"kind":"gone","round","player_id","reason"}`. When the event ended the game it also has `"over":true,"winner_id"` (a
 timeout then has `round_over` true). "Also fit" when a timeout ends the round: the category is the `party_categories` row
-with that `deck_no`, the used species are the `said` pokemon ids (that round's `party_answers`, oldest first; added by migration
+with that `deck_no`, the used answers are the `said` pokemon ids (that round's `party_answers`, oldest first; added by migration
 `20261128140000_party_timeout_said.sql` so every screen excludes the same answers whatever reached it). Events written before
 migration 20261201120000 have no `turn_no` / `round_over`; every timeout ended the round then.
 
@@ -250,7 +250,7 @@ doesn't match the player (or a player not in that room, or already gone where it
 | `party_start(p_room_id, p_player_id, p_token, p_deck jsonb)` | service | `{ok, game_no, players}`; `not_host`, `not_lobby`, `too_few_players` (< 2 present), `bad_deck` |
 | `party_apply_answer(p_room_id, p_player_id, p_token, p_pokemon_id int, p_species int, p_pool_exhausted boolean = false)` | service | `{ok, result: 'passed', 'cleared' or 'round_over', round, turn_player_id, deadline, turn_no, room, answer}` (`room`: the `party_rooms` row after the answer; `answer`: the `party_answers` row it added); `not_playing`, `not_your_turn`, `already_used`, `bad_answer`, `not_yet`, `too_late` (see below) |
 | `party_record_miss(p_room_id, p_player_id, p_token, p_pokemon_id int, p_species int, p_why text, p_reason text)` | service | Display only: records a wrong guess for the room to see (writes `party_misses` and nothing else: no lives, turn, deadline, `last_event` or `last_activity`). `{ok, recorded: true, miss}` or `{ok, recorded: false, skipped: 'cap' / 'too_soon' / 'repeat'}` (3 per player per turn, 500 ms apart, one per Pokémon per turn); refusals `no_room`, `bad_token`, `bad_answer` (ids out of range, `why` not `part`/`used`, empty or over-long reason), `not_playing`, `not_your_turn`, `not_yet`, `too_late` (none of those is a wrong guess, and nothing is written; `too_late` does not time the turn out) |
-| `party_answer_context(p_room_id uuid)` | service | read only: `{status, game_no, round, category_no, turn_player_id, parts, used}` (`parts`: the current category, null if none; `used`: this round's species), or null for an unknown room. What checking an answer needs, in one read. |
+| `party_answer_context(p_room_id uuid)` | service | read only: `{status, game_no, round, category_no, turn_player_id, parts, used}` (`parts`: the current category, null if none; `used`: the pokemon ids said this round, since migration 20261201210000), or null for an unknown room. What checking an answer needs, in one read. |
 | `party_leave(p_room_id, p_player_id, p_token)` | service | `{ok}`; `bad_token` |
 | `party_remove(p_room_id, p_player_id, p_token, p_target_id uuid)` | service | `{ok}`; `not_host`, `no_player` (unknown, self, or already removed) |
 | `party_play_again(p_room_id, p_player_id, p_token)` | service | `{ok}` (room back to `lobby`); `not_host`, `not_over`. Then call `party_start` with a new deck. |
@@ -278,7 +278,7 @@ cleared or over, so the tier keeps rising lap by lap.
   pass on mid-lap have no lead-in. Timeouts and the grace use the real `deadline`. The session setting `party.lead_seconds` (direct
   database sessions only; the pgTAP tests set it to 0, `41_party_lead_in` runs without it) overrides the lead-in.
 - **Answer:** refused unless the game is playing, it is this player's turn, `now() + 300 ms >= starts_at`, and `now() <= deadline + 300 ms` (server clock, at the
-  start of the transaction). A species already answered this round gives `already_used` (backed by the unique constraint); the turn
+  start of the transaction). The same pokemon (that exact form) already answered this round gives `already_used` (backed by the unique constraint; another form of the species is a new answer); the turn
   and timer are unchanged. Otherwise the answer is recorded, `answers_given` goes up, the player is added to `round_turns`, and the
   turn passes to the next player in the turn order with a fresh deadline. When everyone in the turn order has had their turn this
   round (a full lap: everyone in it is in `round_turns`), or `p_pool_exhausted` is true, the round ends and the next round (the next
@@ -324,12 +324,12 @@ What the function must do, and what it can rely on SQL for:
 3. **Start.** Read the room (`start_tier`) and count the present players (`gone_at is null`, at most 8) at the same time, deal with
    `dealDeck(seed, players, dataset, { startTier })`, and send `p_deck = deck.map(e => ({ parts: e.category, tier: e.tier,
    pool: e.pool }))` to `party_start` (no seconds: SQL uses the room's `turn_time`). Host, lobby and player-count checks are SQL's.
-4. **Answer.** Read the room's turn, the current category and the species already used this round with one call,
-   `party_answer_context(room)` (it used to be three selects in a row). Run `checkAnswer(category, pokemon, usedSpecies)`. If
+4. **Answer.** Read the room's turn, the current category and the pokemon ids already said this round with one call,
+   `party_answer_context(room)` (it used to be three selects in a row). Run `checkAnswer(category, pokemon, usedIds)`. If
    it fails, reply with its reason and **do not call `party_apply_answer`** (a wrong
    answer costs time, not a life, and nothing is written). The separate `miss` action is how the room sees a wrong guess: the
-   same checks, then `party_record_miss` with the engine's `why` and `reason` (never a guess that fits). If it fits, compute `p_pool_exhausted` = no unused species fits once this
-   one is added (`speciesLeft(...) === 0`), and call `party_apply_answer(room, player, token, pokemon.id, pokemon.dexNumber,
+   same checks, then `party_record_miss` with the engine's `why` and `reason` (never a guess that fits). If it fits, compute `p_pool_exhausted` = no unsaid entry fits once this
+   one is added (`answersLeft(...) === 0`), and call `party_apply_answer(room, player, token, pokemon.id, pokemon.dexNumber,
    exhausted)`. SQL then decides the turn, the deadline (with the grace), the "already used" race, lives and rounds, so a stale read
    by the function does no harm.
 5. **Errors.** Suggested replies for `{ok:false}` codes: `bad_token` 401; `not_host`, `not_your_turn` 403; `no_room`, `no_player` 404;
@@ -396,7 +396,7 @@ first.
 
 - A wrong answer is **HTTP 200** with `{"ok": false, "error": "wrong_answer", "why": "part" | "used", "reason": "Squirtle isn't a Fire type", "part": {...}}`
   (`part`, the failed `Part` JSON, only when `why` is `part`). Nothing is written and the timer keeps running: show `reason` and let them try again.
-  `why: "used"` means the species was already said this round.
+  `why: "used"` means that exact Pokémon (form) was already said this round.
 - A valid answer is passed to `party_apply_answer`, and its result is returned: `result: 'passed'` (next player's turn, new `deadline`) or
   `'cleared'` (a full lap with no failure, or the pool ran out: next round) or `'round_over'` (the same, but a turn ran out in that
   lap), with `room` (the room row after it) and `answer` (the

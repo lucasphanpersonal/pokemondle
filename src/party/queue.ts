@@ -35,10 +35,10 @@ export function syncQueue(queue: AnswerQueue, scope: string, canQueue: boolean):
   return queue
 }
 
-/** Adds `pokemon` to the end of the queue, or says why not. `said` are the species said this round (public). */
-export function addToQueue(queue: AnswerQueue, pokemon: Pick<Pokemon, 'id' | 'name' | 'dexNumber'>, said: ReadonlySet<number>): { queue: AnswerQueue; note: string | null } {
+/** Adds `pokemon` to the end of the queue, or says why not. `said` are the ids said this round (each form is its own answer) (public). */
+export function addToQueue(queue: AnswerQueue, pokemon: Pick<Pokemon, 'id' | 'name'>, said: ReadonlySet<number>): { queue: AnswerQueue; note: string | null } {
   if (queue.ids.includes(pokemon.id)) return { queue, note: `${pokemon.name} is already in your queue.` }
-  if (said.has(pokemon.dexNumber)) return { queue, note: `${pokemon.name} was already said this round.` }
+  if (said.has(pokemon.id)) return { queue, note: `${pokemon.name} was already said this round.` }
   if (queue.ids.length >= QUEUE_MAX) return { queue, note: `Your queue is full (${QUEUE_MAX}). Remove one first.` }
   return { queue: { ...queue, ids: [...queue.ids, pokemon.id] }, note: null }
 }

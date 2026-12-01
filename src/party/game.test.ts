@@ -17,11 +17,11 @@ import {
   railPlayers,
   railScrollFor,
   sortedParts,
-  speciesLeftFor,
+  answersLeftFor,
   tickKey,
   timerState,
   turnText,
-  usedSpecies,
+  usedIds,
 } from './game.ts'
 import { partyNotes } from './sounds.ts'
 import type { GamePlayer } from './types.ts'
@@ -127,16 +127,24 @@ describe('turnText', () => {
 describe('answers', () => {
   const fire: Category = [{ kind: 'type', value: 'Fire' }]
   const said = [{ pokemonId: byName('Vulpix').id }]
-  it('collects the species said, so a form of one counts as said', () => {
-    expect(usedSpecies(said, POKEDEX_BY_ID)).toEqual(new Set([37]))
+  it('collects the ids said; another form of the same species is its own answer', () => {
+    expect(usedIds(said, POKEDEX_BY_ID)).toEqual(new Set([37]))
+    const brown: Category = [{ kind: 'color', value: 'Brown' }]
+    expect(checkLocally(brown, byName('Alolan Vulpix'), said, POKEDEX_BY_ID)).toEqual({ ok: true })
+    const both = [...said, { pokemonId: byName('Alolan Vulpix').id }]
+    expect(checkLocally(brown, byName('Alolan Vulpix'), both, POKEDEX_BY_ID)).toMatchObject({ ok: false, reason: 'Alolan Vulpix was already said' })
     const check = checkLocally(fire, byName('Vulpix'), said, POKEDEX_BY_ID)
     expect(check.ok).toBe(false)
     expect(checkLocally(fire, byName('Squirtle'), said, POKEDEX_BY_ID)).toMatchObject({ ok: false, reason: "Squirtle isn't a Fire type" })
     expect(checkLocally(fire, byName('Charmander'), said, POKEDEX_BY_ID)).toEqual({ ok: true })
   })
-  it('counts the species left', () => {
-    const all = speciesLeftFor(fire, [], POKEDEX, POKEDEX_BY_ID)
-    expect(speciesLeftFor(fire, said, POKEDEX, POKEDEX_BY_ID)).toBe(all - 1)
+  it('counts the answers left, a form each', () => {
+    const all = answersLeftFor(fire, [], POKEDEX, POKEDEX_BY_ID)
+    expect(answersLeftFor(fire, said, POKEDEX, POKEDEX_BY_ID)).toBe(all - 1)
+    const brown: Category = [{ kind: 'color', value: 'Brown' }]
+    expect(answersLeftFor(brown, [...said, { pokemonId: byName('Alolan Vulpix').id }], POKEDEX, POKEDEX_BY_ID)).toBe(
+      answersLeftFor(brown, [], POKEDEX, POKEDEX_BY_ID) - 2,
+    )
   })
   it('sorts parts in the display order', () => {
     expect(sortedParts([{ kind: 'stage', value: 2 }, { kind: 'type', value: 'Fire' }]).map((p) => p.kind)).toEqual(['type', 'stage'])

@@ -54,7 +54,7 @@ import { PARTY_CONFIG, tierForRound, type TierId } from '../config/partyConfig.t
 import { unusedEntries } from '../lib/party/categories.ts'
 import type { Category } from '../lib/party/types.ts'
 import { POKEDEX, POKEDEX_BY_ID } from '../lib/pokedex.ts'
-import { checkLocally, isLastTurnOfLap, nextRoundStarter, speciesLeftFor, usedSpecies } from './game.ts'
+import { checkLocally, isLastTurnOfLap, nextRoundStarter, answersLeftFor, usedIds } from './game.ts'
 import { alsoFitSeed, roundEndKey, timeoutKey } from './moments.ts'
 import type { PartyRoute } from './route.ts'
 import type {
@@ -156,7 +156,7 @@ function gameFor(lobby: LobbyView, q: URLSearchParams): MockGame {
     round,
     tier: tier.id,
     category,
-    left: speciesLeftFor(category, answers, POKEDEX, POKEDEX_BY_ID),
+    left: answersLeftFor(category, answers, POKEDEX, POKEDEX_BY_ID),
     players,
     meId: lobby.meId,
     turnPlayerId: players[turnAt].id,
@@ -224,7 +224,7 @@ function nextRound(game: MockGame): MockGame {
     tier: tier.id,
     category,
     answers: [],
-    left: speciesLeftFor(category, [], POKEDEX, POKEDEX_BY_ID),
+    left: answersLeftFor(category, [], POKEDEX, POKEDEX_BY_ID),
     turnPlayerId: starter,
     roundStarter: starter,
     turnNo: game.turnNo + 1,
@@ -265,7 +265,7 @@ const lapDone = (g: Pick<MockGame, 'players' | 'lapTurns'>): boolean => g.player
 function passTurn(game: MockGame, by: string, pokemonId: number, n: number): MockGame {
   const player = game.players.find((p) => p.id === by)
   const answers = [{ id: `m${n}`, pokemonId, playerId: by, nickname: player?.nickname ?? '?' }, ...game.answers]
-  const left = speciesLeftFor(game.category, answers, POKEDEX, POKEDEX_BY_ID)
+  const left = answersLeftFor(game.category, answers, POKEDEX, POKEDEX_BY_ID)
   const played = { ...game, answers, lapTurns: [...game.lapTurns, by] }
   const lap = lapDone(played)
   if (lap || left === 0) return endLap(played, !lap)
@@ -430,7 +430,7 @@ export function useMockParty(route: PartyRoute): PartyController & { inGame: boo
       step((g) => {
         if (kind === 'timeout' || kind === 'out' || kind === 'lap') return timeOut(g)
         const by = g.turnPlayerId ?? g.meId
-        const pick = unusedEntries(g.category, POKEDEX, usedSpecies(g.answers, POKEDEX_BY_ID))[0]
+        const pick = unusedEntries(g.category, POKEDEX, usedIds(g.answers, POKEDEX_BY_ID))[0]
         const answered = pick ? { ...g, answers: [{ id: 'mx', pokemonId: pick.id, playerId: by, nickname: g.players.find((p) => p.id === by)?.nickname ?? '?' }, ...g.answers] } : g
         return endLap(answered, false)
       })
@@ -461,7 +461,7 @@ export function useMockParty(route: PartyRoute): PartyController & { inGame: boo
         setTimeout(() => {
           step((g) => {
             if (g.turnPlayerId !== turn) return g
-            const pick = unusedEntries(g.category, POKEDEX, usedSpecies(g.answers, POKEDEX_BY_ID))[0]
+            const pick = unusedEntries(g.category, POKEDEX, usedIds(g.answers, POKEDEX_BY_ID))[0]
             return pick ? passTurn(g, turn, pick.id, ++counter.current) : g
           })
         }, Number(q.get('think') ?? 3000)),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Category } from '../lib/party/types.ts'
 import { POKEDEX, POKEDEX_BY_ID } from '../lib/pokedex.ts'
-import { checkLocally, usedSpecies } from './game.ts'
+import { checkLocally, usedIds } from './game.ts'
 import {
   addToQueue,
   droppedNote,
@@ -67,10 +67,10 @@ describe('addToQueue and removeFromQueue', () => {
     expect(full.note).toMatch(/full/)
   })
 
-  it('refuses the same entry twice and a species already said (public), but not a wrong one (no free check)', () => {
+  it('refuses the same entry twice and a Pokémon (that exact form) already said (public), but not a wrong one (no free check)', () => {
     const q = addToQueue(emptyQueue(scope), byName('Vulpix'), new Set()).queue
     expect(addToQueue(q, byName('Vulpix'), new Set()).note).toBe('Vulpix is already in your queue.')
-    expect(addToQueue(q, byName('Ponyta'), new Set([byName('Ponyta').dexNumber])).note).toBe('Ponyta was already said this round.')
+    expect(addToQueue(q, byName('Ponyta'), new Set([byName('Ponyta').id])).note).toBe('Ponyta was already said this round.')
     // Bulbasaur isn't a Fire type, but the queue doesn't say so before the turn.
     expect(addToQueue(q, byName('Bulbasaur'), new Set()).note).toBeNull()
   })
@@ -113,7 +113,7 @@ describe('pickFromQueue', () => {
 
   it('uses the same check as the server (the shared engine)', () => {
     const answers = [{ pokemonId: byName('Vulpix').id }]
-    expect(usedSpecies(answers, POKEDEX_BY_ID).has(byName('Vulpix').dexNumber)).toBe(true)
+    expect(usedIds(answers, POKEDEX_BY_ID).has(byName('Vulpix').id)).toBe(true)
     expect(pickFromQueue(ids('Vulpix'), checkWith(FIRE, ['Vulpix'])).send).toBeNull()
   })
 })

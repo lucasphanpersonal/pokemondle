@@ -366,17 +366,17 @@ describe('answer', () => {
     expect(f.calls).toHaveLength(0)
   })
 
-  it('an already used species answers 200 with why: used, and makes no SQL call', async () => {
+  it('an already used entry answers 200 with why: used, and makes no SQL call', async () => {
     const f = fake()
     const charmander = byName('Charmander')
-    f.state.used = [charmander.dexNumber]
+    f.state.used = [charmander.id]
     const r = await run(f, { action: 'answer', ...auth, pokemon_id: charmander.id })
     expect(r).toMatchObject({ status: 200, body: { ok: false, error: 'wrong_answer', why: 'used', reason: 'Charmander was already said' } })
     expect(r.body).not.toHaveProperty('part')
     expect(f.calls).toHaveLength(0)
   })
 
-  it('a valid answer calls party_apply_answer with the species and returns its result', async () => {
+  it('a valid answer calls party_apply_answer with the entry and returns its result', async () => {
     const f = fake()
     const charmander = byName('Charmander')
     f.replies.push(ok({ result: 'passed', round: 1, turn_player_id: OTHER, deadline: '2026-11-27T12:00:20Z', turn_no: 3 }))
@@ -415,15 +415,31 @@ describe('answer', () => {
     expect(f.calls).toHaveLength(0)
   })
 
-  it('sets p_pool_exhausted when this answer uses up the last species', async () => {
+  it('sets p_pool_exhausted when this answer uses up the last answer', async () => {
     const f = fake()
     f.state.category = [{ kind: 'form', value: 'gmax' }, { kind: 'type', value: 'Fire' }]
     const fits = POKEMON.filter((p) => p.formCategory === 'gmax' && (p.type1 === 'Fire' || p.type2 === 'Fire'))
     expect(fits.length).toBeGreaterThan(1)
     const last = fits[fits.length - 1]
-    f.state.used = [...new Set(fits.map((p) => p.dexNumber))].filter((d) => d !== last.dexNumber)
+    f.state.used = fits.filter((p) => p.id !== last.id).map((p) => p.id)
     await run(f, { action: 'answer', ...auth, pokemon_id: last.id })
     expect(sqlCalls(f)[0].args.p_pool_exhausted).toBe(true)
+  })
+
+  it('accepts a different form of a species that was already said, and refuses the same form again', async () => {
+    const f = fake()
+    const vulpix = byName('Vulpix')
+    const alolan = byName('Alolan Vulpix')
+    f.state.category = [{ kind: 'color', value: 'Brown' }]
+    f.state.used = [vulpix.id]
+    f.replies.push(ok({ result: 'passed', round: 1, turn_player_id: OTHER, deadline: '2026-11-27T12:00:20Z', turn_no: 3 }))
+    expect(alolan.dexNumber).toBe(vulpix.dexNumber)
+    const r = await run(f, { action: 'answer', ...auth, pokemon_id: alolan.id })
+    expect(r).toMatchObject({ status: 200, body: { ok: true } })
+    expect(sqlCalls(f)[0].args).toMatchObject({ p_pokemon_id: alolan.id, p_species: vulpix.dexNumber })
+    f.state.used = [vulpix.id, alolan.id]
+    const again = await run(f, { action: 'answer', ...auth, pokemon_id: alolan.id })
+    expect(again).toMatchObject({ body: { ok: false, why: 'used', reason: 'Alolan Vulpix was already said' } })
   })
 
   it('passes too_late through as a 409 with the timeout the SQL applied', async () => {

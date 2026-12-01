@@ -5,8 +5,10 @@
  * It imports only relative files (types, partyConfig, and the seeded RNG in ../rng). The dataset is always
  * passed in, so there is one place (the caller) to swap it.
  *
- * Species: a Pokémon entry's species is its `dexNumber` (forms share it). A category's pool counts distinct
- * species that have at least one entry fitting every part. One answer per species per round.
+ * Answers: every dataset entry (its own `id`) is its own answer, so Alolan Vulpix and Vulpix are two answers and
+ * either can be said if it fits the category itself. A category's pool counts the entries fitting every part, and an
+ * entry is "already said" only if that exact entry (id) was said this round. Which entries exist (for example
+ * whether cosmetic forms like Pikachu's caps do) is up to the dataset passed in, i.e. ENABLED_FORM_CATEGORIES.
  */
 import {
   PARTY_CONFIG,
@@ -86,7 +88,7 @@ export const categoryKey = (category: Category): string =>
     .sort()
     .join('|')
 
-/** Whether one entry fits every part (ignoring which species were already used). */
+/** Whether one entry fits every part (ignoring which entries were already said). */
 export const fitsCategory = (category: Category, p: Pokemon): boolean =>
   category.length > 0 && category.every((part) => partFits(part, p))
 
@@ -180,20 +182,15 @@ function failReason(part: Part, name: string): string {
 }
 
 /**
- * Whether `pokemon` is a valid answer: it must fit every part, and its species must not be in `usedSpecies`
- * (dex numbers said this round). The first part that fails is reported, in display order; "already said" comes last.
+ * Whether `pokemon` is a valid answer: it must fit every part, and that exact entry must not be in `usedIds`
+ * (pokemon ids said this round; another form of the same species doesn't count). The first part that fails is
+ * reported, in display order; "already said" comes last.
  */
-export function checkAnswer(category: Category, pokemon: Pokemon, usedSpecies: ReadonlySet<number>): AnswerCheck {
+export function checkAnswer(category: Category, pokemon: Pokemon, usedIds: ReadonlySet<number>): AnswerCheck {
   for (const part of sortParts(category)) {
     if (!partFits(part, pokemon)) return { ok: false, why: 'part', part, reason: failReason(part, pokemon.name) }
   }
-  if (usedSpecies.has(pokemon.dexNumber)) {
-    const reason =
-      pokemon.formCategory === 'base'
-        ? `${pokemon.name} was already said`
-        : `${pokemon.name} is a form of a Pokémon that was already said`
-    return { ok: false, why: 'used', reason }
-  }
+  if (usedIds.has(pokemon.id)) return { ok: false, why: 'used', reason: `${pokemon.name} was already said` }
   return { ok: true }
 }
 
@@ -203,11 +200,7 @@ export function checkAnswer(category: Category, pokemon: Pokemon, usedSpecies: R
 /** Per-dataset lookup tables: a bitmask of fitting entries per part, so pools of combined parts are quick to count. */
 interface Index {
   words: number
-  species: Int32Array
   masks: Map<string, Uint32Array>
-  /** Scratch marks for counting distinct species. */
-  stamp: Int32Array
-  stampNo: number
   catalog: Part[]
 }
 
@@ -216,13 +209,9 @@ const indexes = new WeakMap<readonly Pokemon[], Index>()
 function indexOf(dataset: readonly Pokemon[]): Index {
   let ix = indexes.get(dataset)
   if (ix) return ix
-  const species = Int32Array.from(dataset, (p) => p.dexNumber)
   ix = {
     words: Math.ceil(dataset.length / 32),
-    species,
     masks: new Map(),
-    stamp: new Int32Array(Math.max(0, ...species) + 1),
-    stampNo: 0,
     catalog: [],
   }
   indexes.set(dataset, ix)
@@ -255,18 +244,10 @@ function forEachFit(category: Category, dataset: readonly Pokemon[], ix: Index, 
   }
 }
 
-/** How many distinct species have an entry fitting every part of the category. */
+/** How many entries (forms included, each its own answer) fit every part of the category. */
 export function poolOf(category: Category, dataset: readonly Pokemon[]): number {
-  const ix = indexOf(dataset)
-  const mark = ++ix.stampNo
   let count = 0
-  forEachFit(category, dataset, ix, (i) => {
-    const s = ix.species[i]
-    if (ix.stamp[s] !== mark) {
-      ix.stamp[s] = mark
-      count++
-    }
-  })
+  forEachFit(category, dataset, indexOf(dataset), () => count++)
   return count
 }
 
@@ -277,31 +258,24 @@ export function fittingEntries(category: Category, dataset: readonly Pokemon[]):
   return out
 }
 
-/** One entry per species that fits and isn't in `usedSpecies` (the first fitting entry, so base forms come first). */
-export function unusedEntries(category: Category, dataset: readonly Pokemon[], usedSpecies: ReadonlySet<number>): Pokemon[] {
-  const seen = new Set<number>()
-  const out: Pokemon[] = []
-  for (const p of fittingEntries(category, dataset)) {
-    if (usedSpecies.has(p.dexNumber) || seen.has(p.dexNumber)) continue
-    seen.add(p.dexNumber)
-    out.push(p)
-  }
-  return out
+/** Every entry that fits and isn't in `usedIds`, in dataset order (so base forms come first). */
+export function unusedEntries(category: Category, dataset: readonly Pokemon[], usedIds: ReadonlySet<number>): Pokemon[] {
+  return fittingEntries(category, dataset).filter((p) => !usedIds.has(p.id))
 }
 
-/** "N left": species that still fit and haven't been said. */
-export const speciesLeft = (category: Category, dataset: readonly Pokemon[], usedSpecies: ReadonlySet<number>): number =>
-  unusedEntries(category, dataset, usedSpecies).length
+/** "N left": entries that still fit and haven't been said. */
+export const answersLeft = (category: Category, dataset: readonly Pokemon[], usedIds: ReadonlySet<number>): number =>
+  unusedEntries(category, dataset, usedIds).length
 
 /** A few answers nobody said, for "Also fit". The seed makes the pick repeatable. */
 export function alsoFit(
   category: Category,
   dataset: readonly Pokemon[],
-  usedSpecies: ReadonlySet<number>,
+  usedIds: ReadonlySet<number>,
   seed: number | string,
   count: number = PARTY_CONFIG.alsoFitCount,
 ): Pokemon[] {
-  const rest = unusedEntries(category, dataset, usedSpecies)
+  const rest = unusedEntries(category, dataset, usedIds)
   const rng = mulberry32(hashString(`party-alsofit:${seed}`))
   shuffle(rest, rng)
   return rest.slice(0, count)
@@ -348,7 +322,7 @@ function buildCatalog(dataset: readonly Pokemon[]): Part[] {
   })
 }
 
-/** Every part a dataset supports (abilities with too few species are left out). */
+/** Every part a dataset supports (abilities with too few entries are left out). */
 export const partCatalog = (dataset: readonly Pokemon[]): readonly Part[] => indexOf(dataset).catalog
 
 /** Fisher-Yates, in place. */
@@ -393,7 +367,7 @@ export function drawCategory(byKind: Map<PartKind, Part[]>, columns: number, rng
 
 /**
  * Deals a game's categories. Deterministic for a seed, player count and dataset. Round i (from 1) belongs to the tier
- * `tierForRound(start + i - 1)`. Every category has at least max(2 x players, 6) species, except in the Expert tier
+ * `tierForRound(start + i - 1)`. Every category has at least max(2 x players, 6) entries, except in the Expert tier
  * (floor only), fits its tier's pool range, never repeats in the deck, and shares no part with the one before it.
  * If a tier's limits can't be met after many tries the dealer relaxes them (first the upper pool limit, then the
  * no-shared-part rule); it throws only if even that finds nothing, which a dataset like the real one never does.

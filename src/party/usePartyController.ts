@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { PARTY_CONFIG } from '../config/partyConfig.ts'
 import { POKEDEX, POKEDEX_BY_ID } from '../lib/pokedex.ts'
 import { friendlyError } from './api.ts'
-import { isLastTurnOfLap, speciesLeftFor } from './game.ts'
+import { isLastTurnOfLap, answersLeftFor } from './game.ts'
 import { hardestCleared, resultPlayers, toRoundEnd } from './moments.ts'
 import { shownSettings, type SettingsDraft } from './optimistic.ts'
 import type { AnswerRow, CategoryRow, MissRow, PartyState, PlayerRow, RoomRow } from './state.ts'
@@ -76,7 +76,7 @@ export function toGameView(
     round: room.round,
     tier: category.tier,
     category: category.parts,
-    left: speciesLeftFor(category.parts, said, POKEDEX, POKEDEX_BY_ID),
+    left: answersLeftFor(category.parts, said, POKEDEX, POKEDEX_BY_ID),
     // TODO(presence): there is no presence channel yet, so everyone shows as online; a player who drops is removed by the
     // server after 60 s. The rail already draws "Away" for online: false.
     players: seated.map((p) => ({ id: p.id, nickname: p.nickname, icon: p.icon, lives: p.lives, out: p.is_out, online: true })),

@@ -1,7 +1,7 @@
 // The party Edge Function's request handling, kept free of Deno globals and of the Supabase client so it can be
 // unit-tested with fake dependencies (handler.test.ts). index.ts wires in the real ones.
 // Tokens are never logged, hashed or stored here: they go straight to the SQL functions, which own all turn rules.
-import { checkAnswer, dealDeck, speciesLeft } from '../_shared/party/categories.ts'
+import { answersLeft, checkAnswer, dealDeck } from '../_shared/party/categories.ts'
 import { PARTY_CONFIG, PARTY_TIERS } from '../_shared/party/partyConfig.ts'
 import type { Pokemon } from '../_shared/party/pokemon.ts'
 import type { Category } from '../_shared/party/types.ts'
@@ -30,7 +30,7 @@ export interface AnswerContext {
   turn_player_id: string | null
   /** The current category's parts; null when no category is being played. */
   parts: Category | null
-  /** Species already said this round. */
+  /** Pokemon ids already said this round (each form is its own answer). */
   used: number[]
 }
 
@@ -51,7 +51,7 @@ export interface PartyDeps {
   /** Calls a public.party_* SQL function with the service role. */
   rpc(fn: string, args: Record<string, unknown>): Promise<RpcResult>
   getRoom(roomId: string): Promise<RoomRow | null>
-  /** The room's turn, current category and used species in one read; null when the room doesn't exist. */
+  /** The room's turn, current category and pokemon ids said this round in one read; null when the room doesn't exist. */
   getAnswerContext(roomId: string): Promise<AnswerContext | null>
   /** Players of the room with `gone_at` null. */
   countPresent(roomId: string): Promise<number>
@@ -299,7 +299,7 @@ export async function handleParty(req: PartyRequest, deps: PartyDeps): Promise<P
         const v = f.value
         const pokemon = deps.dataset.find((p) => p.id === v.pokemon_id)
         if (!pokemon) return fail('bad_answer')
-        // One read for the turn, the category and the used species (it used to be three in a row), then one write.
+        // One read for the turn, the category and the pokemon ids said (it used to be three in a row), then one write.
         const ctx = await deps.getAnswerContext(v.room_id)
         if (!ctx) return fail('no_room')
         if (ctx.status !== 'playing') return fail('not_playing')
@@ -335,7 +335,7 @@ export async function handleParty(req: PartyRequest, deps: PartyDeps): Promise<P
           })
         }
         if (action === 'miss') return fail('not_wrong')
-        const exhausted = speciesLeft(category, deps.dataset, new Set([...used, pokemon.dexNumber])) === 0
+        const exhausted = answersLeft(category, deps.dataset, new Set([...used, pokemon.id])) === 0
         return finish(
           await deps.rpc('party_apply_answer', {
             p_room_id: v.room_id,

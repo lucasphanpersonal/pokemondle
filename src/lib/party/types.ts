@@ -46,6 +46,6 @@ export interface DeckEntry {
   round: number
   tier: TierId
   category: Category
-  /** Distinct species that fit. */
+  /** Entries that fit (forms count separately). */
   pool: number
 }

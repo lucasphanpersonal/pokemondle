@@ -1,5 +1,5 @@
 import { PARTY_TIERS } from '../config/partyConfig.ts'
-import { categoryParts, categorySentence, checkAnswer, partLabel, speciesLeft } from '../lib/party/categories.ts'
+import { answersLeft, categoryParts, categorySentence, checkAnswer, partLabel } from '../lib/party/categories.ts'
 import type { AnswerCheck, Category, Part } from '../lib/party/types.ts'
 import type { Pokemon } from '../types/pokemon.ts'
 import type { GameAnswer, GamePlayer, GameView } from './types.ts'
@@ -129,23 +129,20 @@ export function turnText(view: Pick<GameView, 'players' | 'turnPlayerId' | 'meId
   return { mine: false, prompt: `${watching}${turn.nickname}'s turn: ${sentence}.`, waiting: `${turn.nickname} is thinking…` }
 }
 
-/** The species (dex numbers) said this round, from the answers and the dataset. */
-export function usedSpecies(answers: readonly Pick<GameAnswer, 'pokemonId'>[], byId: ReadonlyMap<number, Pokemon>): Set<number> {
+/** The dataset ids said this round (each form is its own answer; ids missing from the dataset are ignored). */
+export function usedIds(answers: readonly Pick<GameAnswer, 'pokemonId'>[], byId: ReadonlyMap<number, Pokemon>): Set<number> {
   const used = new Set<number>()
-  for (const a of answers) {
-    const p = byId.get(a.pokemonId)
-    if (p) used.add(p.dexNumber)
-  }
+  for (const a of answers) if (byId.has(a.pokemonId)) used.add(a.pokemonId)
   return used
 }
 
-/** GameView.left for the room connection: species that fit `category` and weren't said in `answers`. */
-export const speciesLeftFor = (
+/** GameView.left for the room connection: answers that fit `category` and weren't said in `answers`. */
+export const answersLeftFor = (
   category: Category,
   answers: readonly Pick<GameAnswer, 'pokemonId'>[],
   dataset: readonly Pokemon[],
   byId: ReadonlyMap<number, Pokemon>,
-): number => speciesLeft(category, dataset, usedSpecies(answers, byId))
+): number => answersLeft(category, dataset, usedIds(answers, byId))
 
 /** Checks an answer on this browser before it's sent: the same check the server makes, so a wrong one needs no request. */
 export const checkLocally = (
@@ -153,7 +150,7 @@ export const checkLocally = (
   pokemon: Pokemon,
   answers: readonly Pick<GameAnswer, 'pokemonId'>[],
   byId: ReadonlyMap<number, Pokemon>,
-): AnswerCheck => checkAnswer(category, pokemon, usedSpecies(answers, byId))
+): AnswerCheck => checkAnswer(category, pokemon, usedIds(answers, byId))
 
 /** How long a wrong answer's reason stays under the search box. */
 export const WRONG_MS = 1500

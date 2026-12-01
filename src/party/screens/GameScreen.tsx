@@ -24,7 +24,7 @@ import {
   timeUpDue,
   turnKeyOf,
   turnText,
-  usedSpecies,
+  usedIds,
   WRONG_MS,
   type RailPlayer,
   type TickMemory,
@@ -331,7 +331,7 @@ export function GameScreen({ view, onAnswer, onMiss, onLeave, onTimeUp, busy, er
 
   const onGuess = (pokemon: Pokemon): GuessResult => {
     if (queueOpen) {
-      const res = addToQueue(queue, pokemon, usedSpecies(view.answers, POKEDEX_BY_ID))
+      const res = addToQueue(queue, pokemon, usedIds(view.answers, POKEDEX_BY_ID))
       if (res.note) {
         playSound('error')
         showNote(res.note)
