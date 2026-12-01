@@ -2,7 +2,7 @@ import type { CSSProperties, RefObject } from 'react'
 import { partLabel } from '../../lib/party/categories.ts'
 import type { Category, Part } from '../../lib/party/types.ts'
 import { TYPE_LABELS, type TypeName } from '../../lib/typeNotes.ts'
-import { sortedParts, tierName } from '../game.ts'
+import { sortedParts, tierName, turnTimeLabel, turnTimeWords } from '../game.ts'
 
 /** Swatches for the colour part, from the Pokédex colour names (the name is written beside it too). */
 const COLOR_SWATCH: Record<string, string> = {
@@ -86,16 +86,30 @@ interface CategoryCardProps {
   tier: string
   round: number
   left: number
+  /** The host's turn time in seconds, shown after the tier ("· 30s"); left out = not shown. */
+  turnTime?: number
   headingRef?: RefObject<HTMLHeadingElement | null>
 }
 
-/** The category in the middle of the screen: tier and round, the parts as chips, and how many answers are left. */
-export function CategoryCard({ category, tier, round, left, headingRef }: CategoryCardProps) {
+/**
+ * The category in the middle of the screen: round, tier and turn time, the parts as chips, and how many answers are
+ * left.
+ */
+export function CategoryCard({ category, tier, round, left, turnTime, headingRef }: CategoryCardProps) {
   return (
     <section className="ds-box flex flex-col gap-3 px-3 py-3 text-center tx-10 leading-5 sm:px-5" aria-labelledby="party-category-title" data-testid="party-category">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
         <h2 id="party-category-title" ref={headingRef} tabIndex={-1} className="text-left tx-10 leading-5 outline-none">
           <span className="whitespace-nowrap">Round {round}</span> <span className="whitespace-nowrap text-ds-frame">· {tierName(tier)}</span>
+          {turnTime !== undefined && (
+            <>
+              {' '}
+              <span className="whitespace-nowrap text-ds-frame" data-testid="party-category-time">
+                <span aria-hidden="true">· {turnTimeLabel(turnTime)}</span>
+                <span className="sr-only">, {turnTimeWords(turnTime)} a turn</span>
+              </span>
+            </>
+          )}
         </h2>
         <p className="ml-auto whitespace-nowrap tx-10 leading-5" data-testid="party-left">
           {left} left

@@ -9,10 +9,12 @@ import type { Category } from '../lib/party/types.ts'
 /** party_rooms.status */
 export type PartyStatus = 'lobby' | 'playing' | 'over'
 
-/** The host's settings: party_rooms.lives (1-5) and party_rooms.start_tier. */
+/** The host's settings: party_rooms.lives (1-5), party_rooms.start_tier and party_rooms.turn_time. */
 export interface PartySettings {
   lives: number
   startTier: TierId
+  /** Seconds every turn lasts, whatever the tier: one of PARTY_CONFIG.turnTimes. */
+  turnTime: number
 }
 
 /** One party_players row, as the lobby shows it. */
@@ -122,6 +124,8 @@ export interface GameView {
   startsAt?: number | null
   /** party_rooms.turn_seconds: the whole length of this turn, so the time bar empties from full to nothing. */
   seconds: number
+  /** party_rooms.turn_time: the host's seconds per turn (the same for every tier). */
+  turnTime: number
   /** party_rooms.lives: the lives everyone started with, so the rail draws the lost ones as empty. */
   startLives: number
   /** This round's valid answers (party_answers of the current game_no and round), newest first. */
@@ -270,7 +274,7 @@ export interface PartyController {
   host(nickname: string): void
   /** Join room `code` (4 valid letters) with this (valid, normalised) nickname. */
   join(code: string, nickname: string): void
-  /** Host only: change the starting lives or tier. */
+  /** Host only: change the starting lives, tier or turn time. */
   changeSettings(settings: PartySettings): void
   /** Host only: deal the deck and start the game. */
   start(): void

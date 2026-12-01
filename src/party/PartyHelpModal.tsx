@@ -26,7 +26,8 @@ const TIER_NAMES = PARTY_TIERS.map((t) => t.name).join(', ')
  * so the text follows any tuning.
  */
 export function PartyHelpModal({ onClose }: PartyHelpModalProps) {
-  const { minPlayers, maxPlayers, livesMin, livesMax, livesDefault } = PARTY_CONFIG
+  const { minPlayers, maxPlayers, livesMin, livesMax, livesDefault, turnTimes, turnTimeDefault } = PARTY_CONFIG
+  const turnTimeList = `${turnTimes.slice(0, -1).join(', ')} or ${turnTimes[turnTimes.length - 1]}`
   return (
     <Modal title="How to play Party" onClose={onClose}>
       <div className="space-y-4 tx-10 leading-5">
@@ -42,8 +43,9 @@ export function PartyHelpModal({ onClose }: PartyHelpModalProps) {
             name and tap <strong>Join</strong>.
           </p>
           <p className="mt-2">
-            The host picks the starting lives ({livesMin} to {livesMax}, {livesDefault} if left alone) and the starting
-            tier, then taps <strong>Start</strong>.
+            The host picks the starting lives ({livesMin} to {livesMax}, {livesDefault} if left alone), the starting tier
+            and the turn time ({turnTimeList} seconds, {turnTimeDefault} if left alone), then taps <strong>Start</strong>.
+            Every turn gets that much time, however hard the categories get.
           </p>
         </Rule>
         <Rule title="Your turn">

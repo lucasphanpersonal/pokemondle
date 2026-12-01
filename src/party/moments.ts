@@ -25,8 +25,8 @@ import type { ClearedEnd, GameAnswer, GameOverView, ResultPlayer, RoundEnd, Roun
 
 /** Time's up lasts about 2.5 s from the burst. */
 export const TIMEUP_MS = 2500
-/** Round cleared (and round over) lasts about 2 s: long enough to read the answer that ended it. */
-export const CLEARED_MS = 2000
+/** Round cleared (and round over) lasts about 1.5 s (the server adds as much before the next lead-in starts). */
+export const CLEARED_MS = 1500
 /** Voltorb swells for this long before it bursts (it never blinks). */
 export const SWELL_MS = 300
 /** Each frame of the burst (BURST_FRAMES of them, drawn in burstArt.ts). */

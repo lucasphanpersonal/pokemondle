@@ -73,7 +73,7 @@ import { ClearedPanel, TimeUpPanel } from './RoundMoments.tsx'
  *
  * A time's up or the end of a round (view.roundEnd, from the server's last_event, so every screen shows it) plays over
  * the category card: time's up (~2.5 s, Voltorb bursts; mid-lap the same category comes back and play goes on, at the
- * lap's end "Also fit" shows), round cleared or round over (~2 s, naming the answer that ended the round with its
+ * lap's end "Also fit" shows), round cleared or round over (~1.5 s, naming the answer that ended the round with its
  * sprite); after a round's end the new category slides in. While a round's end plays, the answers list keeps that
  * round's answers (headed "Round N"), so the last answer is never skipped.
  * The panel covers the card's place, so the turn box and search box never move and the next player can type straight
@@ -363,7 +363,14 @@ export function GameScreen({ view, onAnswer, onLeave, onTimeUp, busy, error, hea
             onAnimationEnd={() => setSlidRound(view.round)}
             data-moment={moment ? moment.kind : undefined}
           >
-            <CategoryCard category={view.category} tier={view.tier} round={view.round} left={view.left} headingRef={headingRef} />
+            <CategoryCard
+              category={view.category}
+              tier={view.tier}
+              round={view.round}
+              left={view.left}
+              turnTime={view.turnTime}
+              headingRef={headingRef}
+            />
           </div>
           <LeadInCount startsAt={view.startsAt} hidden={moment !== null} reduceMotion={reduceMotion} />
           {moment?.kind === 'timeout' && (moment.end === null || moment.end.kind === 'timeout') && (

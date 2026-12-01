@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { draftSettled, latestOnly, shownSettings, type SettingsDraft } from './optimistic.ts'
+import { draftSettled, latestOnly, sameSettings, shownSettings, type SettingsDraft } from './optimistic.ts'
 
 /** A send whose requests the test answers by hand, in order. */
 function manual<T>() {
@@ -14,19 +14,30 @@ function manual<T>() {
 }
 
 describe('shownSettings / draftSettled', () => {
-  const room = { lives: 3, start_tier: 'easy' as const }
-  const draft: SettingsDraft = { lives: 5, start_tier: 'hard' }
+  const room = { lives: 3, start_tier: 'easy' as const, turn_time: 20 }
+  const draft: SettingsDraft = { lives: 5, start_tier: 'hard', turn_time: 30 }
 
   it('shows the draft while there is one, else the room', () => {
     expect(shownSettings(room, draft)).toEqual(draft)
-    expect(shownSettings(room, null)).toEqual({ lives: 3, start_tier: 'easy' })
+    expect(shownSettings(room, null)).toEqual({ lives: 3, start_tier: 'easy', turn_time: 20 })
+  })
+
+  it('reads a room row without turn_time (before the migration) as 20 s', () => {
+    expect(shownSettings({ lives: 3, start_tier: 'easy' }, null)).toEqual({ lives: 3, start_tier: 'easy', turn_time: 20 })
   })
 
   it('a draft is settled once the room says the same', () => {
     expect(draftSettled(room, draft)).toBe(false)
-    expect(draftSettled({ lives: 5, start_tier: 'hard' }, draft)).toBe(true)
+    expect(draftSettled({ lives: 5, start_tier: 'hard', turn_time: 30 }, draft)).toBe(true)
     expect(draftSettled(null, draft)).toBe(false)
     expect(draftSettled(room, null)).toBe(false)
+  })
+
+  it('a turn time change alone is a different setting', () => {
+    const base: SettingsDraft = { lives: 3, start_tier: 'easy', turn_time: 20 }
+    expect(sameSettings(base, { ...base, turn_time: 15 })).toBe(false)
+    expect(sameSettings(base, { ...base })).toBe(true)
+    expect(draftSettled({ lives: 3, start_tier: 'easy', turn_time: 15 }, base)).toBe(false)
   })
 })
 

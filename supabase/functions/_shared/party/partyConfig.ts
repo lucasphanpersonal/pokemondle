@@ -20,15 +20,13 @@ export interface TierConfig {
   /** Smallest and largest answer pool (distinct species) a category of this tier may have. */
   minPool: number
   maxPool: number
-  /** Seconds each player gets per turn. */
-  seconds: number
 }
 
 export const PARTY_TIERS: readonly TierConfig[] = [
-  { id: 'easy', name: 'Easy', fromRound: 1, columns: [1], minPool: 60, maxPool: Infinity, seconds: 20 },
-  { id: 'medium', name: 'Medium', fromRound: 4, columns: [1, 2], minPool: 20, maxPool: 60, seconds: 17 },
-  { id: 'hard', name: 'Hard', fromRound: 7, columns: [2], minPool: 10, maxPool: 25, seconds: 14 },
-  { id: 'expert', name: 'Expert', fromRound: 11, columns: [3], minPool: 6, maxPool: 15, seconds: 12 },
+  { id: 'easy', name: 'Easy', fromRound: 1, columns: [1], minPool: 60, maxPool: Infinity },
+  { id: 'medium', name: 'Medium', fromRound: 4, columns: [1, 2], minPool: 20, maxPool: 60 },
+  { id: 'hard', name: 'Hard', fromRound: 7, columns: [2], minPool: 10, maxPool: 25 },
+  { id: 'expert', name: 'Expert', fromRound: 11, columns: [3], minPool: 6, maxPool: 15 },
 ]
 
 export const PARTY_CONFIG = {
@@ -45,6 +43,13 @@ export const PARTY_CONFIG = {
   livesDefault: 3,
   livesMin: 1,
   livesMax: 5,
+  /**
+   * Seconds per turn the host can pick in the lobby (party_rooms.turn_time, checked by the Edge Function and SQL). Every
+   * turn of the game lasts that long, whatever the tier (Lucas, 2026-12-01: the timer stays the same as it gets harder).
+   */
+  turnTimes: [10, 15, 20, 30] as readonly number[],
+  /** A new room's turn time (and the value for rooms made before the setting existed). */
+  turnTimeDefault: 20,
   /** The server accepts an answer this long after the deadline, to cover network lag. */
   graceMs: 300,
   /** Categories dealt at the start of a game (round 1 is the first one). */
@@ -76,9 +81,6 @@ export function tierForRound(round: number): TierConfig {
   for (const tier of PARTY_TIERS) if (round >= tier.fromRound) found = tier
   return found
 }
-
-/** Seconds per turn in a round. */
-export const secondsForRound = (round: number): number => tierForRound(round).seconds
 
 /** The fewest answers a category may have in a room with this many players, whatever the tier. */
 export function poolFloorFor(tier: TierConfig, players: number): number {

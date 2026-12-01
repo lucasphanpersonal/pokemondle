@@ -181,8 +181,9 @@ the Edge Function can call does that, so it can't happen on the live project.
 
 Migrations `20261127200000_party.sql`, `20261128130000_party_fast_replies.sql` (one-read answer context, rows in the
 settings and answer replies), `20261128140000_party_timeout_said.sql` (the timeout event lists the round's answers),
-`20261128160000_party_deck_off_realtime.sql` and `20261201120000_party_full_lap.sql` (a failed turn no longer ends the
-round: see "The turn rules SQL enforces"). The function needs the second migration (it calls `party_answer_context`), so the
+`20261128160000_party_deck_off_realtime.sql`, `20261201120000_party_full_lap.sql` (a failed turn no longer ends the
+round: see "The turn rules SQL enforces") and `20261201190000_party_turn_time.sql` (the host's turn time, `turn_time`, the same
+for every tier). The function needs the second migration (it calls `party_answer_context`), so the
 migration must land before the function: `supabase-deploy.yml` runs `supabase db push` before `supabase functions deploy`. The SQL functions own the turn rules (whose turn, deadline, lives, round cleared, next
 category, winner), so the Edge Function, the clients' timeout calls and the cron job can never disagree. Every change runs in one
 transaction that locks the room row (`select ... for update`).
@@ -191,9 +192,9 @@ transaction that locks the room row (`select ... for update`).
 
 | Table | Holds | anon / browsers |
 | --- | --- | --- |
-| `party_rooms` | `id`, `host_id`, `status` (`lobby`, `playing`, `over`), settings `lives` (1-5) and `start_tier`, `game_no` (1 for the first game), `round` (1-based, 0 in the lobby), `category_no` (the `party_categories.deck_no` this round plays), `turn_player_id`, `turn_no` (+1 on every turn), `turn_seconds`, `turn_started_at`, `deadline`, `round_turns` (uuid[]: players who have had their turn this round), `round_fails` (turns that ran out this round), `round_starter` (who started this round: the next round starts with the next living seat after them), `game_first_starter` (who started round 1 of the last game), `starts_at` (when the turn's lead-in ends and its timer starts: `deadline = starts_at + turn_seconds`), `winner_id`, `last_event`, `last_activity` | select + Realtime |
+| `party_rooms` | `id`, `host_id`, `status` (`lobby`, `playing`, `over`), settings `lives` (1-5), `start_tier` and `turn_time` (seconds per turn: 10, 15, 20 or 30, default 20; Play again keeps it), `game_no` (1 for the first game), `round` (1-based, 0 in the lobby), `category_no` (the `party_categories.deck_no` this round plays), `turn_player_id`, `turn_no` (+1 on every turn), `turn_seconds`, `turn_started_at`, `deadline`, `round_turns` (uuid[]: players who have had their turn this round), `round_fails` (turns that ran out this round), `round_starter` (who started this round: the next round starts with the next living seat after them), `game_first_starter` (who started round 1 of the last game), `starts_at` (when the turn's lead-in ends and its timer starts: `deadline = starts_at + turn_seconds`), `winner_id`, `last_event`, `last_activity` | select + Realtime |
 | `party_players` | `id`, `room_id`, `nickname`, `icon` (a starter's dex number), `joined_at`, `seat` (0-7 turn order; null = watching or lobby), `lives`, `is_out`, `answers_given`, `gone_at` / `gone_reason` (`left`, `removed`, `dropped`) | select + Realtime (no token, no last_seen) |
-| `party_categories` | the dealt deck: `room_id`, `game_no`, `deck_no` (1 = round 1), `parts` (the engine's `Category` JSON), `tier`, `pool`, `seconds`, `result` (`cleared` / `failed` once its round ends) | select only (not in Realtime since migration 20261128160000) |
+| `party_categories` | the dealt deck: `room_id`, `game_no`, `deck_no` (1 = round 1), `parts` (the engine's `Category` JSON), `tier`, `pool`, `seconds` (always the room's `turn_time` at Start, set by a before-insert trigger), `result` (`cleared` / `failed` once its round ends) | select only (not in Realtime since migration 20261128160000) |
 | `party_answers` | `room_id`, `game_no`, `round`, `player_id`, `pokemon_id`, `species`, `created_at`; unique `(room_id, game_no, round, species)` | select + Realtime |
 | `party_tokens` | `player_id`, `token_hash` (sha256 hex), `last_seen` | nothing |
 | `party_room_codes` | `code` (4 letters from `BCDFGHJKMNPQRSTVWXYZ`), `room_id` | nothing (so nobody can list open rooms) |
@@ -244,7 +245,7 @@ doesn't match the player (or a player not in that room, or already gone where it
 | `party_create(p_nickname text, p_lives int = 3, p_start_tier text = 'easy')` | service | `{ok, room_id, code, player_id, token, nickname, icon, status}`; `bad_nickname`, `bad_settings` |
 | `party_join(p_code text, p_nickname text)` | service | same shape (nickname made unique: "Ash 2"); `no_room`, `bad_nickname`, `room_full` (8 present). Joining a game in progress watches (`seat` null) until the next game. |
 | `party_rejoin(p_player_id uuid, p_token text)` | service | `{ok, room_id, code, player_id, nickname, icon, status, server_time}` (no token); `bad_token`. Counts as a heartbeat. |
-| `party_settings(p_room_id, p_player_id, p_token, p_lives int, p_start_tier text)` | service | `{ok, room}` (`room`: the `party_rooms` row after the change); `not_host`, `not_lobby`, `bad_settings` |
+| `party_settings(p_room_id, p_player_id, p_token, p_lives int, p_start_tier text, p_turn_time int = null)` | service | `{ok, room}` (`room`: the `party_rooms` row after the change; `p_turn_time` null keeps the room's); `not_host`, `not_lobby`, `bad_settings` (also a turn time other than 10, 15, 20, 30) |
 | `party_start(p_room_id, p_player_id, p_token, p_deck jsonb)` | service | `{ok, game_no, players}`; `not_host`, `not_lobby`, `too_few_players` (< 2 present), `bad_deck` |
 | `party_apply_answer(p_room_id, p_player_id, p_token, p_pokemon_id int, p_species int, p_pool_exhausted boolean = false)` | service | `{ok, result: 'passed', 'cleared' or 'round_over', round, turn_player_id, deadline, turn_no, room, answer}` (`room`: the `party_rooms` row after the answer; `answer`: the `party_answers` row it added); `not_playing`, `not_your_turn`, `already_used`, `bad_answer`, `not_yet`, `too_late` (see below) |
 | `party_answer_context(p_room_id uuid)` | service | read only: `{status, game_no, round, category_no, turn_player_id, parts, used}` (`parts`: the current category, null if none; `used`: this round's species), or null for an unknown room. What checking an answer needs, in one read. |
@@ -257,18 +258,20 @@ doesn't match the player (or a player not in that room, or already gone where it
 | `party_sweep()`, `party_cleanup(p_idle interval = '2 hours')` | cron (owner) | rooms/players touched; rooms deleted |
 
 `p_deck` is a JSON array, round 1 first, 1 to 200 entries, each `{"parts": Category, "tier": "easy"|"medium"|"hard"|"expert",
-"pool": int >= 1, "seconds": int 3..120}`. The SQL never reads `partyConfig.ts`: a round's seconds come from its deck entry. Rounds
+"pool": int >= 1}` (a `seconds` field, which decks carried before the turn time setting, is ignored). The SQL never reads
+`partyConfig.ts`: every turn lasts the room's `turn_time`, copied into each dealt entry's `seconds`, whatever the tier. Rounds
 past the end of the deck replay its last 10 entries in a loop. Every round plays the next entry, whether the round before was
 cleared or over, so the tier keeps rising lap by lap.
 
 ### The turn rules SQL enforces
 
 - **Start:** up to 8 present players (`gone_at` null, longest-joined first) get shuffled seats 0..n-1 with the room's `lives`; seat 0
-  starts round 1 with `deadline = now() + seconds`. A first game's seat 0 is random; after Play again seat 0 is the player who
+  starts round 1 with `deadline = starts_at + seconds`, where `seconds` is always the room's `turn_time` (copied into each dealt
+  entry); every later turn and round gets the same. A first game's seat 0 is random; after Play again seat 0 is the player who
   joined after the previous game's first starter (`game_first_starter`, join order, wrapping), so the first turn rotates too
   (migration 20261201180000).
 - **Lead-in:** `party__begin_round` (round 1 of a game, and every new round) sets `starts_at = now() + 3 s` (plus 2.5 s after a time's up or
-  1.5 s after a cleared / over round, the moment the clients play first) and `deadline = starts_at + seconds`. An answer before
+  1.5 s after a cleared / over round, the moment the clients play first) and `deadline = starts_at + seconds` (the room's `turn_time`). An answer before
   `starts_at - 300 ms` is refused with `not_yet` (409; refused, not held, because every client locks the box until Go). Turns that
   pass on mid-lap have no lead-in. Timeouts and the grace use the real `deadline`. The session setting `party.lead_seconds` (direct
   database sessions only; the pgTAP tests set it to 0, `41_party_lead_in` runs without it) overrides the lead-in.
@@ -318,7 +321,7 @@ What the function must do, and what it can rely on SQL for:
    return a token.
 3. **Start.** Read the room (`start_tier`) and count the present players (`gone_at is null`, at most 8) at the same time, deal with
    `dealDeck(seed, players, dataset, { startTier })`, and send `p_deck = deck.map(e => ({ parts: e.category, tier: e.tier,
-   pool: e.pool, seconds: <the tier's seconds from partyConfig> }))` to `party_start`. Host, lobby and player-count checks are SQL's.
+   pool: e.pool }))` to `party_start` (no seconds: SQL uses the room's `turn_time`). Host, lobby and player-count checks are SQL's.
 4. **Answer.** Read the room's turn, the current category and the species already used this round with one call,
    `party_answer_context(room)` (it used to be three selects in a row). Run `checkAnswer(category, pokemon, usedSpecies)`. If
    it fails, reply with its reason and **do not call `party_apply_answer`** (a wrong
@@ -367,6 +370,7 @@ Field formats (checked before anything else; a bad one is 400 and nothing happen
 | `token` | 64 lowercase hex characters (401 `bad_token` if malformed too) | `bad_token` |
 | `lives` | integer 1 to 5 | `bad_settings` |
 | `start_tier` | `easy`, `medium`, `hard` or `expert` | `bad_settings` |
+| `turn_time` | integer 10, 15, 20 or 30 (seconds per turn) | `bad_settings` |
 | `pokemon_id` | positive integer that exists in the dataset | `bad_answer` |
 
 Actions (`auth` = `room_id`, `player_id`, `token` as returned by create or join):
@@ -376,7 +380,7 @@ Actions (`auth` = `room_id`, `player_id`, `token` as returned by create or join)
 | `create` | `nickname`, optional `lives` (default 3), optional `start_tier` (default `easy`) | `{ok, room_id, code, player_id, token, nickname, icon, status: 'lobby'}`. **The only time the token is returned (with join): store it.** | `429 rate_limited` (per network), `bad_nickname`, `bad_settings` |
 | `join` | `code`, `nickname` | same shape; the nickname may come back changed ("Ash 2"). Joining a running game watches until the next one. | `429 rate_limited`, `bad_code`, `404 no_room`, `bad_nickname`, `409 room_full` |
 | `rejoin` | `player_id`, `token` | `{ok, room_id, code, player_id, nickname, icon, status}` (no token); counts as a heartbeat | `401 bad_token` |
-| `settings` | auth, `lives`, `start_tier` | `{ok, room}` (the room row after the change) | `403 not_host`, `409 not_lobby`, `bad_settings` |
+| `settings` | auth, `lives`, `start_tier`, optional `turn_time` (left out: unchanged) | `{ok, room}` (the room row after the change) | `403 not_host`, `409 not_lobby`, `bad_settings` |
 | `start` | auth | `{ok, game_no, players}`; deals the deck (seeded random, sized for the players present, from the room's `start_tier`) | `401 bad_token`, `403 not_host`, `404 no_room`, `409 not_lobby`, `409 too_few_players` |
 | `answer` | auth, `pokemon_id` | `{ok, result: 'passed', 'cleared' or 'round_over', round, turn_player_id, deadline, turn_no, room, answer}` (see below) | see below |
 | `remove` | auth, `target_id` | `{ok}` | `403 not_host`, `404 no_player` (unknown, self, or already gone) |
