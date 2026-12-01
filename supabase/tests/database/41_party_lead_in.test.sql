@@ -43,8 +43,8 @@ create temp table r as select pg_temp.mkroom(array['Red', 'Blue', 'Green']) as i
 
 -- ------------------------------------------------------------ game start ----
 select ok((pg_temp.room((select id from r))).starts_at = now() + interval '3 seconds', 'round 1 starts after a 3 s lead-in');
-select ok((pg_temp.room((select id from r))).deadline = (pg_temp.room((select id from r))).starts_at + interval '20 seconds',
-  'the turn''s deadline is starts_at + the category seconds');
+select ok((pg_temp.room((select id from r))).deadline = (pg_temp.room((select id from r))).starts_at + make_interval(secs => (pg_temp.room((select id from r))).turn_time),
+  'the turn''s deadline is starts_at + the room''s turn time');
 select ok((pg_temp.room((select id from r))).turn_started_at = (pg_temp.room((select id from r))).starts_at, 'the turn starts at Go');
 select is(pg_temp.ans((select id from r), pg_temp.turn((select id from r)), 1)->>'error', 'not_yet', 'an answer before Go is refused');
 select is((select count(*)::int from public.party_answers where room_id = (select id from r)), 0, 'and nothing is recorded');
@@ -59,14 +59,14 @@ select is(pg_temp.ans((select id from r), pg_temp.turn((select id from r)), 1)->
 
 -- The next turn in the lap has no lead-in: a fresh timer straight away.
 select ok((pg_temp.room((select id from r))).starts_at = now() + interval '200 milliseconds', 'the next turn in the lap gets no new lead-in');
-select ok((pg_temp.room((select id from r))).deadline = now() + interval '20 seconds', 'its timer starts at once');
+select ok((pg_temp.room((select id from r))).deadline = now() + make_interval(secs => (pg_temp.room((select id from r))).turn_time), 'its timer starts at once');
 select is(pg_temp.ans((select id from r), pg_temp.turn((select id from r)), 2)->>'result', 'passed', 'it can answer at once');
 
 -- ------------------------------------------------ a new round, cleared lap ----
 select is(pg_temp.ans((select id from r), pg_temp.turn((select id from r)), 3)->>'result', 'cleared', 'the lap clears');
 select ok((pg_temp.room((select id from r))).starts_at = now() + interval '4.5 seconds',
   'round 2: 3 s lead-in after the 1.5 s round cleared moment');
-select ok((pg_temp.room((select id from r))).deadline = now() + interval '24.5 seconds', 'its deadline follows starts_at');
+select ok((pg_temp.room((select id from r))).deadline = now() + interval '4.5 seconds' + make_interval(secs => (pg_temp.room((select id from r))).turn_time), 'its deadline follows starts_at');
 select is(pg_temp.ans((select id from r), pg_temp.turn((select id from r)), 4)->>'error', 'not_yet', 'no answers before Go in round 2 either');
 
 -- ------------------------------------------------ a new round, round over ----

@@ -37,7 +37,7 @@ describe('createPartyApi', () => {
     await api.create({ nickname: 'Ash', lives: 4, start_tier: 'hard' })
     await api.join({ code: 'KPZW', nickname: 'Misty' })
     await api.rejoin({ player_id: 'p', token: 't' })
-    await api.settings(auth, { lives: 2, start_tier: 'easy' })
+    await api.settings(auth, { lives: 2, start_tier: 'easy', turn_time: 15 })
     await api.start(auth)
     await api.answer(auth, 25)
     await api.remove(auth, 'x')
@@ -48,7 +48,7 @@ describe('createPartyApi', () => {
       { action: 'create', nickname: 'Ash', lives: 4, start_tier: 'hard' },
       { action: 'join', code: 'KPZW', nickname: 'Misty' },
       { action: 'rejoin', player_id: 'p', token: 't' },
-      { action: 'settings', ...auth, lives: 2, start_tier: 'easy' },
+      { action: 'settings', ...auth, lives: 2, start_tier: 'easy', turn_time: 15 },
       { action: 'start', ...auth },
       { action: 'answer', ...auth, pokemon_id: 25 },
       { action: 'remove', ...auth, target_id: 'x' },

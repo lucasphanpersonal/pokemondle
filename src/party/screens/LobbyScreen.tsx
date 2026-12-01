@@ -3,6 +3,7 @@ import { PARTY_CONFIG, PARTY_TIERS } from '../../config/partyConfig.ts'
 import { ResultMark } from '../../components/ResultMark.tsx'
 import { SpriteImg } from '../../components/SpriteImg.tsx'
 import { iconSources } from '../../lib/pokedex.ts'
+import { turnTimeLabel, turnTimeWords } from '../game.ts'
 import { inviteLink } from '../route.ts'
 import { startBlockedReason, type LobbyPlayer, type LobbyView, type PartySettings } from '../types.ts'
 
@@ -14,7 +15,7 @@ import { startBlockedReason, type LobbyPlayer, type LobbyView, type PartySetting
  * - `view`: the room (LobbyView in ../types.ts: code, status, players, meId, hostId, settings).
  * - `busy`: a request is on its way; the buttons are disabled.
  * - `error`: the last refusal in words, shown above Start / Leave.
- * - `onChangeSettings(settings)`: host only, called on every tap of a lives or tier toggle.
+ * - `onChangeSettings(settings)`: host only, called on every tap of a lives, tier or turn time toggle.
  * - `onStart()`: host only, Start (only pressable with 2 or more players; the server checks again).
  * - `onRemove(playerId)`: host only, after the remove button is tapped twice (the first tap asks).
  * - `onLeave()`: Leave the room.
@@ -63,6 +64,8 @@ export function LobbyScreen({ view, busy, error, onChangeSettings, onStart, onRe
             <dd>{view.settings.lives}</dd>
             <dt>Starting tier</dt>
             <dd>{PARTY_TIERS.find((t) => t.id === view.settings.startTier)?.name ?? view.settings.startTier}</dd>
+            <dt>Turn time</dt>
+            <dd data-testid="party-turn-time-readonly">{turnTimeWords(view.settings.turnTime)}</dd>
           </dl>
         )}
         <div className="flex flex-col gap-1.5 sm:gap-2">
@@ -285,10 +288,11 @@ export function Crown() {
   )
 }
 
-/** The host's lives (1-5) and starting tier, as rows of toggles: the chosen one green and pressed in. */
+/** The host's lives (1-5), starting tier and turn time (seconds), as rows of toggles: the chosen one green and pressed in. */
 function HostSettings({ settings, disabled, onChange }: { settings: PartySettings; disabled: boolean; onChange: (s: PartySettings) => void }) {
   const livesId = useId()
   const tierId = useId()
+  const timeId = useId()
   const lives = Array.from({ length: PARTY_CONFIG.livesMax - PARTY_CONFIG.livesMin + 1 }, (_, i) => PARTY_CONFIG.livesMin + i)
   return (
     <>
@@ -312,17 +316,43 @@ function HostSettings({ settings, disabled, onChange }: { settings: PartySetting
           ))}
         </div>
       </div>
+      <div className="flex flex-col gap-1.5 sm:gap-2">
+        <p id={timeId}>Turn time</p>
+        <div role="radiogroup" aria-labelledby={timeId} className="grid grid-cols-4 gap-1.5 sm:gap-2" data-testid="party-turn-time">
+          {PARTY_CONFIG.turnTimes.map((t) => (
+            <Toggle
+              key={t}
+              on={settings.turnTime === t}
+              disabled={disabled}
+              onClick={() => onChange({ ...settings, turnTime: t })}
+              label={turnTimeWords(t)}
+            >
+              {turnTimeLabel(t)}
+            </Toggle>
+          ))}
+        </div>
+      </div>
     </>
   )
 }
 
 /** One choice in a row of toggles, styled like the game's other toggles (Gens picker, Daily / Endless). */
-function Toggle({ on, disabled, onClick, children }: { on: boolean; disabled: boolean; onClick: () => void; children: ReactNode }) {
+interface ToggleProps {
+  on: boolean
+  disabled: boolean
+  onClick: () => void
+  children: ReactNode
+  /** Accessible name when the visible text is short ("30s" reads "30 seconds"). */
+  label?: string
+}
+
+function Toggle({ on, disabled, onClick, children, label }: ToggleProps) {
   return (
     <button
       type="button"
       role="radio"
       aria-checked={on}
+      aria-label={label}
       disabled={disabled}
       onClick={() => !on && onClick()}
       className={`ds-button h-11 min-w-0 px-2.5 text-[10px] disabled:opacity-40 ${

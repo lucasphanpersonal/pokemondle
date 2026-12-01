@@ -157,17 +157,30 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
   }).toPass({ timeout: 20_000 })
   await expect(guest.page.getByTestId('party-settings-readonly')).toContainText('4', { timeout: 10_000 })
 
+  // ---- The host picks a 30 s turn time (default 20 s); the guest sees it.
+  await expect(guest.page.getByTestId('party-turn-time-readonly')).toHaveText('20 seconds')
+  const turnTime = host.page.getByTestId('party-turn-time').getByRole('radio', { name: '30 seconds', exact: true })
+  await expect(async () => {
+    if ((await turnTime.getAttribute('aria-checked')) !== 'true') await turnTime.click()
+    await expect(turnTime).toHaveAttribute('aria-checked', 'true', { timeout: 3000 })
+  }).toPass({ timeout: 20_000 })
+  await expect(guest.page.getByTestId('party-turn-time-readonly')).toHaveText('30 seconds', { timeout: 10_000 })
+
   const hostSeat = (await seatOf(host.page))!
   const guestSeat = (await seatOf(guest.page))!
   const roomId = hostSeat.room_id
   expect(guestSeat.room_id).toBe(roomId)
   await waitRoom(roomId, (r) => (r as Room & { lives: number }).lives === 4, 'lives set to 4')
+  await waitRoom(roomId, (r) => (r as Room & { turn_time: number }).turn_time === 30, 'turn time set to 30')
   const pageOf = (playerId: string | null) => (playerId === hostSeat.player_id ? host.page : guest.page)
   const nameOf = (playerId: string | null) => (playerId === hostSeat.player_id ? 'Ash' : 'Misty')
 
   // ---- Start. Every round after the first gets a short timer.
   await host.page.getByRole('button', { name: 'Start', exact: true }).click()
   const started = await waitRoom(roomId, (r) => r.status === 'playing' && r.round === 1, 'game started')
+  // Round 1 (Easy) runs on the host's 30 s, not a per-tier time, and both screens say so by the tier.
+  expect((started as Room & { turn_seconds: number }).turn_seconds).toBe(30)
+  for (const p of [host.page, guest.page]) await expect(p.getByTestId('party-category-time')).toContainText('30s')
   psql(`update public.party_categories set seconds = ${SHORT_SECONDS} where room_id = '${roomId}' and game_no = ${started.game_no} and deck_no >= 2`)
   for (const p of [host.page, guest.page]) await expect(p.locator('[data-screen=game]')).toBeVisible()
 
@@ -312,6 +325,8 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
   await host.page.getByRole('button', { name: 'Play again' }).click()
   for (const p of [host.page, guest.page]) await expect(p.locator('[data-screen=lobby]')).toBeVisible({ timeout: 15_000 })
   await waitRoom(roomId, (r) => r.status === 'lobby', 'back in the lobby')
+  // Play again keeps the settings, turn time included.
+  await expect(guest.page.getByTestId('party-turn-time-readonly')).toHaveText('30 seconds')
 
   await host.ctx.close()
   await guest.ctx.close()

@@ -102,6 +102,12 @@ export function sortedParts(category: Category): Part[] {
 
 export const tierName = (id: string): string => PARTY_TIERS.find((t) => t.id === id)?.name ?? id
 
+/** The host's turn time on a button or the game screen: "30s". */
+export const turnTimeLabel = (turnTime: number): string => `${turnTime}s`
+
+/** The same in words, for screen readers and the guests' settings list: "30 seconds". */
+export const turnTimeWords = (turnTime: number): string => `${turnTime} seconds`
+
 /** What the screen says about the turn, for this browser. */
 export interface TurnText {
   /** It's this browser's turn: the search box is live. */

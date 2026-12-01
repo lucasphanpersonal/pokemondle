@@ -36,16 +36,17 @@ The **start screen** has a nickname box (1 to 12 letters, digits and spaces, rem
 the 20 code letters go in, upper-cased, at most 4; pasting a code or a whole invite link fills it; Enter joins). An invite
 link (`/party/#KPZW`) fills the box and makes Join the red action instead. The **lobby** shows the code big, Copy invite
 link, the players in join order (starter sprite, name, host crown, online or away, a remove button for the host), the host's
-settings (starting lives 1 to 5, starting tier) and Start (host only, from 2 players) and Leave. Both screens are
+settings (starting lives 1 to 5, starting tier, turn time 10 / 15 / 20 / 30 s, default 20 s, the same for every turn
+whatever the tier; guests see them as a list) and Start (host only, from 2 players) and Leave. Both screens are
 presentational (`src/party/screens/`, driven by the view model in `src/party/types.ts`) and `usePartyController.ts` feeds them from the room connection. In the dev server, `?mock` swaps in a pretend room so the screens can be
 tried: `/party/?mock` (Host or Join make a room), `/party/?mock=lobby&players=8#KPZW` (straight to a lobby; also
-`&as=guest`, `&status=playing`, `&away=1`, `&error=...`, `&busy=1`; see `src/party/mock.ts`). Production builds leave the
+`&as=guest`, `&status=playing`, `&away=1`, `&error=...`, `&busy=1`, `&time=30`; see `src/party/mock.ts`). Production builds leave the
 mock out.
 
 The **game screen** (`screens/GameScreen.tsx`, driven by `GameView` in `types.ts`) shows the player rail in turn order
 (starter sprite, name, pixel hearts for lives with the count for screen readers; the player whose turn it is is pressed in
 and carries the timer, out players are greyed with ✕ OUT; it scrolls sideways on phones and keeps the active player in
-view; when it overflows, the edge with more players past it fades out (a scroll-driven mask in `party.css`, none in browsers without scroll timelines)), the category card (round, tier and "N left", each part as a chip: types drawn like the Type tracker's labels,
+view; when it overflows, the edge with more players past it fades out (a scroll-driven mask in `party.css`, none in browsers without scroll timelines)), the category card (round, tier, the turn time ("· 20s") and "N left", each part as a chip: types drawn like the Type tracker's labels,
 white chips for Stage, Gen, colour (with a swatch), ability, size and form), a text box with the turn ("Your turn! Name a
 Fire type, Stage 2!" or "Misty's turn: …"), the shared search box (live and focused only on your turn, where it prompts "Name a Pokémon!", reading "Misty is
 thinking…" otherwise; its suggestions are never filtered), this round's answers, newest on top, and Leave (a player still
@@ -157,7 +158,7 @@ src/hooks/useTypeNotes.ts     the Type tracker's marks for the game on screen; t
 src/lib/                      dataset + search, Pokédex entry fetch (dexEntry.ts), comparison, daily seed, game rules, Endless Gen filter (gens.ts), sound, storage, display settings (display.ts: CRT, Larger text), tile text fitting (tileText.ts), phone card layout (cardLayout.ts)
 src/config/gameConfig.ts      game settings, including which form categories are enabled
 src/config/uiConfig.ts        tile animation timing
-src/config/partyConfig.ts     Party mode numbers: tiers, seconds per turn, lives, pool rules, grace, deck size, room code letters
+src/config/partyConfig.ts     Party mode numbers: tiers, turn time choices (10/15/20/30 s, default 20), lives, pool rules, grace, deck size, room code letters
 src/lib/party/categories.ts   Party category engine (pure, shared with the Edge Function later): parts, species pools, answer check, labels, seeded deck dealer; tested in categories.test.ts
 src/lib/rng.ts                 seeded hash and PRNG (hashString, mulberry32), used by daily.ts and the Party engine
 scripts/syncPartyShared.ts     npm run party:sync: copies the engine (src/lib/party, src/lib/rng.ts, src/config/partyConfig.ts, src/types/pokemon.ts) and a slim dataset into supabase/functions/_shared/party/; scripts/lib/partyShared.ts builds the copies (pure, tested via src/lib/party/sharedDrift.test.ts)

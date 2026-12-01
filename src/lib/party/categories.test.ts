@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PARTY_CONFIG, PARTY_TIERS, requiredPool, secondsForRound, tierForRound } from '../../config/partyConfig.ts'
+import { PARTY_CONFIG, PARTY_TIERS, requiredPool, tierForRound } from '../../config/partyConfig.ts'
 import rawPokemon from '../../data/pokemon.json'
 import type { Pokemon } from '../../types/pokemon.ts'
 import {
@@ -248,11 +248,10 @@ describe('part catalog', () => {
 })
 
 describe('tiers and config', () => {
-  it('maps rounds to tiers and seconds', () => {
+  it('maps rounds to tiers', () => {
     expect([1, 3, 4, 6, 7, 10, 11, 40].map((r) => tierForRound(r).id)).toEqual([
       'easy', 'easy', 'medium', 'medium', 'hard', 'hard', 'expert', 'expert',
     ])
-    expect([1, 4, 7, 11].map(secondsForRound)).toEqual([20, 17, 14, 12])
   })
   it('requires twice the players, never under 6, and only the floor in Expert', () => {
     const [easy, , hard, expert] = PARTY_TIERS
