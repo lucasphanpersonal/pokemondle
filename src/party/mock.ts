@@ -225,12 +225,14 @@ function endLap(game: MockGame, exhausted: boolean): MockGame {
   const next = nextRound(game)
   const key = roundEndKey(1, game.round)
   const fromTier = game.tier
+  // The ended round's answers stay on screen for the banner, which names the one that ended it.
+  const said = { last: game.answers[0] ?? null, answers: game.answers }
   return {
     ...next,
     roundEnd:
       game.lapFails > 0
-        ? { kind: 'round_over', key, round: game.round, exhausted, fails: game.lapFails, fromTier, toTier: next.tier }
-        : { kind: 'cleared', key, round: game.round, exhausted, fromTier, toTier: next.tier },
+        ? { kind: 'round_over', key, round: game.round, exhausted, ...said, fails: game.lapFails, fromTier, toTier: next.tier }
+        : { kind: 'cleared', key, round: game.round, exhausted, ...said, fromTier, toTier: next.tier },
   }
 }
 
@@ -282,6 +284,7 @@ function timeOut(game: MockGame): { game: MockGame; end: TimeoutEnd; over: boole
     category: game.category,
     saidIds: game.answers.map((a) => a.pokemonId),
     seed: alsoFitSeed('mock', 1, game.round),
+    answers: game.answers,
   }
   const next = roundOver
     ? nextRound(played)
@@ -409,7 +412,7 @@ export function useMockParty(route: PartyRoute): PartyController & { inGame: boo
         if (kind === 'timeout' || kind === 'out' || kind === 'lap') return timeOut(g)
         const by = g.turnPlayerId ?? g.meId
         const pick = unusedEntries(g.category, POKEDEX, usedIds(g.answers, POKEDEX_BY_ID))[0]
-        const answered = pick ? { ...g, answers: [{ id: 'mx', pokemonId: pick.id, playerId: by, nickname: '' }, ...g.answers] } : g
+        const answered = pick ? { ...g, answers: [{ id: 'mx', pokemonId: pick.id, playerId: by, nickname: g.players.find((p) => p.id === by)?.nickname ?? '?' }, ...g.answers] } : g
         return endLap(answered, false)
       })
     if (q.get('early') === '1' && (kind === 'timeout' || kind === 'out' || kind === 'lap')) {

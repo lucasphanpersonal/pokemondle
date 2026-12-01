@@ -43,18 +43,32 @@ tried: `/party/?mock` (Host or Join make a room), `/party/?mock=lobby&players=8#
 `&as=guest`, `&status=playing`, `&away=1`, `&error=...`, `&busy=1`, `&time=30`; see `src/party/mock.ts`). Production builds leave the
 mock out.
 
-The **game screen** (`screens/GameScreen.tsx`, driven by `GameView` in `types.ts`) shows the player rail in turn order
-(starter sprite, name, pixel hearts for lives with the count for screen readers; the player whose turn it is is pressed in
-and carries the timer, out players are greyed with ✕ OUT; it scrolls sideways on phones and keeps the active player in
-view; when it overflows, the edge with more players past it fades out (a scroll-driven mask in `party.css`, none in browsers without scroll timelines)), the category card (round, tier, the turn time ("· 20s") and "N left", each part as a chip: types drawn like the Type tracker's labels,
-white chips for Stage, Gen, colour (with a swatch), ability, size and form), a text box with the turn ("Your turn! Name a
-Fire type, Stage 2!" or "Misty's turn: …"), the shared search box (live and focused only on your turn, where it prompts "Name a Pokémon!", reading "Misty is
-thinking…" otherwise; its suggestions are never filtered), this round's answers, newest on top, and Leave (a player still
-in the game is asked first, "Leave the game?", since leaving takes them out for good). The timer is
-Voltorb's in-game sprite (`TurnTimer.tsx`, loaded through `SpriteImg` like every other sprite and cut to 32 x 32, shown at
-1x or 2x): it stays still and never blinks; under the big one a time bar empties with the seconds, and in the last 5 s
-the bar and the number turn red and Voltorb swells a little; the seconds also show as a number. It sits big
-beside the text box on your turn and small in the rail otherwise. An answer is checked on the page first with the
+The **game screen** (`screens/GameScreen.tsx`, driven by `GameView` in `types.ts`) puts what you read and where you
+type first: the category card (round, tier, the turn time ("· 20s") and "N left", each part as a chip: types drawn like the Type tracker's labels,
+white chips for Stage, Gen, colour (with a swatch), ability, size and form), right under it the timer and a text box with
+the turn ("Your turn! Name a Fire type, Stage 2!" or "Misty's turn: …"), then the shared search box (its suggestions are
+never filtered) and the answer queue. On phones that keeps the box high on the page, above the on-screen keyboard (the
+page also asks for `interactive-widget=resizes-content` and scrolls the box into view on focus). Below come the player
+rail in turn order (starter sprite, name, pixel hearts for lives with the count for screen readers; the player whose
+turn it is is pressed in and marked with the timer icon and "Turn", out players are greyed with ✕ OUT; on phones it
+scrolls sideways and keeps the active player in view, and when it overflows the edge with more players past it fades out
+(a scroll-driven mask in `party.css`); from 768 px it wraps so everyone shows), then this round's answers, newest on top
+(beside the card from 768 px), and Leave (a player still in the game is asked first, "Leave the game?", since leaving
+takes them out for good).
+
+On your turn the box prompts "Name a Pokémon!" and is focused. On anyone else's turn it **queues** instead ("Queue an
+answer", button "Queue"): up to 3 answers (`queue.ts`), shown as chips under the box in the order they'll be tried; tap
+one to take it out. A Pokémon already said this round (that exact form; other forms are separate answers) can't be queued, but a wrong answer can (the queue never checks an
+answer for free). When your turn starts, the page sends the first queued answer that still passes the category engine's
+check, once for that turn; the ones before it (said meanwhile, or not fitting) are dropped with a short note
+("Skipped: Charmander was already said."). If none pass, you type as usual; a refusal from the server ("Too late!")
+shows like any other and the box opens. The queue empties when the category changes and when you're out, and lives
+only in this browser (the server sees one ordinary answer).
+
+The timer is Voltorb's in-game sprite (`TurnTimer.tsx`, loaded through `SpriteImg` like every other sprite and cut to
+32 x 32, shown at 1x or 2x): it stays still and never blinks; under the big one a time bar empties with the seconds, and
+in the last 5 s the bar and the number turn red and Voltorb swells a little; the seconds also show as a number. It sits
+big beside the text box on every turn. An answer is checked on the page first with the
 category engine (`checkAnswer`): a wrong one never reaches the server, the box shakes and the reason ("Squirtle isn't a
 Fire type") shows under it for 1.5 s. Sounds (`sounds.ts`, synthesised and played at the player's volume through
 `playNotes` in `src/lib/sound.ts`): a tick each second, faster in the last 5, a chime for each valid answer, a buzz for
@@ -76,7 +90,9 @@ Every round opens with a **3, 2, 1, Go!** lead-in (`party_rooms.starts_at`, show
 clock; the timer, its ticks and the search box start at Go, and the card's category stays readable in the turn box's
 sentence). The server sets `deadline = starts_at + seconds`, refuses an answer that arrives before Go (`not_yet`, 300 ms
 grace), and adds the end-of-round moment's time (2.5 s after a time's up, 1.5 s after a cleared or over round) so the
-count isn't hidden behind it. Mid-lap turns have no lead-in. Reduced motion: the same digits without the pop. Try it with
+count isn't hidden behind it. Mid-lap turns have no lead-in. Queued answers are only sent once the turn is open (at Go
+on a round's first turn, never during the count); the unlock is keyed on the round, so a small re-estimate of the server clock doesn't lock the box
+again. Reduced motion: the same digits without the pop. Try it with
 `/party/?mock=game&countdown=1`.
 
 Time's up and the **end of a round** play over the category card on every screen in the room, driven by the server's
@@ -93,8 +109,12 @@ burst straight away (keeping room for "Also fit" only when it is the lap's last 
 server's event then fills in the words (if it doesn't come within 1.5 s, the burst goes away).
 **Round cleared** (about 1.5 s): a fanfare, "Round cleared!" between two stars and the new tier when it changed ("Now:
 Hard"). **Round over** (about 1.5 s, when the lap ended with an answer but somebody failed in it): "Round over!" and
-"New category!" (or the new tier), no stars and no fanfare. After a round's end the new category card slides in. The panel covers the card's place (below 1024 px the time's up panel is kept short and
-also takes half of the gap under the card, so it stays clear of the rail's cards), so the turn box and search box never
+"New category!" (or the new tier), no stars and no fanfare. Both name the answer that ended the round with its sprite
+("Brock: Charizard", "You: …" on the answerer's screen; also when the pool ran out), and while they play the answers
+list keeps the finished round's answers (headed "Round N") instead of jumping to the new round's empty list. The last
+answer comes from the round's `party_answers` rows this browser has (the event names who answered); if the row arrives
+just after the event, the playing banner fills it in. After a round's end the new category card slides in. The panel
+covers the card's place and takes at most half of the gaps above and below it, so the turn box and search box never
 move and the next player can answer at once: a moment never blocks input. Reduced motion
 skips the swell, burst, typing and slide and shows the text states as they are. The **game over** screen
 (`screens/GameOverScreen.tsx`, `GameOverView` in `types.ts`) shows the winner's sprite and name, the time's up that
@@ -141,7 +161,7 @@ e2e/smoke.spec.ts             Playwright browser smoke test (load, guess, win, m
 e2e/party.spec.ts             Playwright smoke test of the Party page (noindex, header, Help, #CODE routing, code box, nickname check)
 e2e/live/                     two-player Party game against a local Supabase stack (playwright.party.config.ts, .github/workflows/party-e2e.yml)
 party/index.html              the Party page (second Vite entry, served at /party/, noindex)
-src/party/                    the Party page's app: main.tsx (entry), PartyApp.tsx (picks the screen), screens/ (StartScreen, LobbyScreen, GameScreen with CategoryCard, TurnTimer (the Voltorb timer) and RoundMoments (time's up, round cleared, round over), GameOverScreen), types.ts (lobby, game and game over view models and the PartyController the room connection implements), game.ts (the game screen's pure helpers: timer maths, rail, turn text, the lap's last turn; tested), moments.ts (time's up, the end of a round and the game over results: event mapping, shared Also fit seed, timelines, hardest category; tested), burstArt.ts (the time's up pixel burst), sounds.ts (the game's sound effects), party.css (Party-only styles), codeInput.ts and nickname.ts (tested), mock.ts (dev-only pretend room), usePartyController.ts (maps the room connection to the screens), and the room connection: api.ts (Edge Function and RPC wrappers), client.ts (lazy supabase-js, snapshot, Realtime), state.ts (room reducer and selectors), optimistic.ts (the host's settings shown before the server confirms them; tested), resync.ts (the extra reads that catch what Realtime missed; tested), clock.ts (server clock offset), session.ts (the saved seat), useParty.ts (the hook), PartyHeader, PartyHelpModal, route.ts (the #CODE route and invite link, tested)
+src/party/                    the Party page's app: main.tsx (entry), PartyApp.tsx (picks the screen), screens/ (StartScreen, LobbyScreen, GameScreen with CategoryCard, TurnTimer (the Voltorb timer) and RoundMoments (time's up, round cleared, round over), GameOverScreen), types.ts (lobby, game and game over view models and the PartyController the room connection implements), game.ts (the game screen's pure helpers: timer maths, rail, turn text, the lap's last turn; tested), moments.ts (time's up, the end of a round and the game over results: event mapping, shared Also fit seed, timelines, hardest category, and the answer that ended a round; tested), queue.ts (queued answers: up to 3 picked while others play, the first that still fits sent once when your turn starts; client-side, tested), burstArt.ts (the time's up pixel burst), sounds.ts (the game's sound effects), party.css (Party-only styles), codeInput.ts and nickname.ts (tested), mock.ts (dev-only pretend room), usePartyController.ts (maps the room connection to the screens), and the room connection: api.ts (Edge Function and RPC wrappers), client.ts (lazy supabase-js, snapshot, Realtime), state.ts (room reducer and selectors), optimistic.ts (the host's settings shown before the server confirms them; tested), resync.ts (the extra reads that catch what Realtime missed; tested), clock.ts (server clock offset), session.ts (the saved seat), useParty.ts (the hook), PartyHeader, PartyHelpModal, route.ts (the #CODE route and invite link, tested)
 scripts/fetchPokemonData.ts   builds the local Pokémon dataset from PokéAPI
 scripts/makeIcons.ts          builds the tab icon, home-screen icons and manifest icons from the pixel Poké Ball
 scripts/icons/pokeball.txt    the hand-drawn Poké Ball (16x16 and 32x32 grids, one letter per colour); its 16x16 grid is also drawn in-game, at 1x, by CaptureScene and PixelBall (the board's guess count)

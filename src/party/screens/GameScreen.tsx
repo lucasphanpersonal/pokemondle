@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState, type RefObject } from 'react'
+import { memo, useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState, type RefObject } from 'react'
 import { Modal } from '../../components/Modal.tsx'
 import { ResultMark } from '../../components/ResultMark.tsx'
 import { SearchBar } from '../../components/SearchBar.tsx'
@@ -21,11 +21,24 @@ import {
   timeUpDue,
   turnKeyOf,
   turnText,
+  usedIds,
   WRONG_MS,
   type RailPlayer,
   type TickMemory,
 } from '../game.ts'
 import { initialMoments, momentEndsAt, momentReducer } from '../moments.ts'
+import {
+  addToQueue,
+  droppedNote,
+  emptyQueue,
+  pickFromQueue,
+  QUEUE_MAX,
+  queueScope,
+  queueShouldFire,
+  removeFromQueue,
+  syncQueue,
+  type AnswerQueue,
+} from '../queue.ts'
 import { playParty } from '../sounds.ts'
 import type { AnswerResult, GameAnswer, GameView } from '../types.ts'
 import { useNow } from '../useNow.ts'
@@ -34,8 +47,8 @@ import { TurnTimer } from './TurnTimer.tsx'
 import { ClearedPanel, TimeUpPanel } from './RoundMoments.tsx'
 
 /**
- * The game screen: the player rail, the category card, the turn's text box and timer, the turn-gated search box and this
- * round's answers. Presentational: the room connection lives in the caller.
+ * The game screen: the category card, the turn's text box and timer, the search box with the answer queue under it, then
+ * the player rail and this round's answers. Presentational: the room connection lives in the caller.
  *
  * Props:
  * - `view`: the game (GameView in ../types.ts).
@@ -46,20 +59,30 @@ import { ClearedPanel, TimeUpPanel } from './RoundMoments.tsx'
  *   time's up burst then; ending the turn on the server is the room connection's job).
  * - `headingRef`: PartyApp focuses the heading (the category card's "Round N") when the screen changes.
  *
- * Phones get one column: the rail (scrolling sideways), the category card right above the turn box and search box, then
- * the answers. From 768 px the answers sit beside the card. Only the timers, TurnEvents and a playing moment read the
+ * What you read and where you type come first: the category card, right under it the turn box (with the timer, for every
+ * turn) and the search box, then the queue. Phones get one column, so the box sits high on the page and stays above the
+ * on-screen keyboard; the rail (scrolling sideways) and the answers follow. From 768 px the answers sit beside the card
+ * and the rail wraps under the box, so every player shows. Only the timers, TurnEvents and a playing moment read the
  * 50 ms clock, so the rest of the screen redraws when the room changes, not 20 times a second.
+ *
+ * Queued answers (queue.ts): while it isn't your turn the box picks answers into your queue (up to QUEUE_MAX, shown as
+ * chips under the box, each removable). When your turn starts, the first queued answer that still passes the engine's
+ * check is sent once for that turn; the ones before it (said meanwhile, or not fitting) are dropped with a note. A
+ * refusal from the server ("Too late!") shows like any other and the box opens for typing; the queue never fires twice
+ * in one turn. The queue empties when the category changes and when you're out.
  *
  * A time's up or the end of a round (view.roundEnd, from the server's last_event, so every screen shows it) plays over
  * the category card: time's up (~2.5 s, Voltorb bursts; mid-lap the same category comes back and play goes on, at the
- * lap's end "Also fit" shows), round cleared or round over (~1.5 s); after a round's end the new category slides in.
+ * lap's end "Also fit" shows), round cleared or round over (~1.5 s, naming the answer that ended the round with its
+ * sprite); after a round's end the new category slides in. While a round's end plays, the answers list keeps that
+ * round's answers (headed "Round N"), so the last answer is never skipped.
  * The panel covers the card's place, so the turn box and search box never move and the next player can type straight
- * away: a moment never blocks input. The panel shares the card's grid cell and may take half of the gap above and below
- * the card (8 px each), never more, so it never covers the player rail: in the rare case it needs more room (a one-row
- * category on a 320 px phone, or Larger text), the cell grows and the turn box moves down for the moment instead. The
- * time's up panel is kept short for this (RoundMoments: "Also fit" beside the sprites on phones, beside Voltorb from
- * 768 px). The local countdown reaching
- * zero starts the burst before the server's event arrives; a round end plays once per round (moments.ts).
+ * away: a moment never blocks input. The panels share the card's grid cell and may take half of the gap above and below
+ * the card (8 px each), never more, so they never cover the turn box (and the rail is further down): in the rare case one
+ * needs more room (a one-row category on a 320 px phone, or Larger text), the cell grows and the turn box moves down for
+ * the moment instead. The time's up panel is kept short for this (RoundMoments: "Also fit" beside the sprites on phones,
+ * beside Voltorb from 768 px). The local countdown reaching zero starts the burst before the server's event arrives; a
+ * round end plays once per round (moments.ts).
  */
 export interface GameScreenProps {
   view: GameView
@@ -74,16 +97,20 @@ export interface GameScreenProps {
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
 
-/** True until `startsAt` (the end of the lead-in, local epoch ms): the box is locked and the timer idle. */
-function useLeadInLocked(startsAt: number | null | undefined): boolean {
+/**
+ * True until `startsAt` (the end of the lead-in, local epoch ms): the box is locked and the timer idle. Once the lead-in
+ * of a round (`round`) has opened, it stays open for that round: `startsAt` shifts by a few ms whenever the server clock is
+ * re-estimated, and keying the unlock on that number would lock the box again for a moment.
+ */
+function useLeadInLocked(startsAt: number | null | undefined, round: number): boolean {
   const [mountedAt] = useState(Date.now)
   const [openFor, setOpenFor] = useState<number | null>(null)
   useEffect(() => {
     if (startsAt === null || startsAt === undefined) return
-    const t = setTimeout(() => setOpenFor(startsAt), Math.max(0, startsAt - Date.now()) + 5)
+    const t = setTimeout(() => setOpenFor(round), Math.max(0, startsAt - Date.now()) + 5)
     return () => clearTimeout(t)
-  }, [startsAt])
-  return leadInLocked(startsAt, mountedAt) && openFor !== startsAt
+  }, [startsAt, round])
+  return openFor !== round && leadInLocked(startsAt, mountedAt)
 }
 
 /**
@@ -189,7 +216,7 @@ export function GameScreen({ view, onAnswer, onLeave, onTimeUp, busy, error, hea
   )
   const expired = useExpired(turnKey, view.deadlineAt)
   // Until Go the box is locked and the timer is a still icon; the timer and its ticks start at starts_at.
-  const locked = useLeadInLocked(view.startsAt)
+  const locked = useLeadInLocked(view.startsAt, view.round)
   const timerAt = locked ? null : view.deadlineAt
   // Leaving mid-game can't be undone, so a player still in asks first (one stray tap on a phone shouldn't end their game).
   const [askLeave, setAskLeave] = useState(false)
@@ -231,37 +258,102 @@ export function GameScreen({ view, onAnswer, onLeave, onTimeUp, busy, error, hea
   // After an answer is sent the box stays locked for the rest of the turn (a valid one moves the turn on), unless the
   // server refuses it.
   const [sentFor, setSentFor] = useState<string | null>(null)
+  const [sentName, setSentName] = useState<string | null>(null)
   const live = turn.mine && timerAt !== null && !expired && sentFor !== turnKey
 
+  const send = (pokemon: Pokemon, forTurn: string) => {
+    playSound('select')
+    setSentFor(forTurn)
+    setSentName(pokemon.name)
+    void onAnswer(pokemon.id).then((res) => {
+      if (res.ok) return
+      setSentFor((s) => (s === forTurn ? null : s))
+      showWrong(res.reason, forTurn)
+    })
+  }
+
+  // The answer queue: this browser's own, for this round's category; out players and watchers have none.
+  const me = view.players.find((p) => p.id === view.meId)
+  const canQueue = !!me && !me.out
+  const scope = queueScope(view)
+  const [queueState, setQueue] = useState<AnswerQueue>(() => emptyQueue(scope))
+  const queue = syncQueue(queueState, scope, canQueue)
+  const queueOpen = canQueue && !turn.mine
+  // A short note about the queue (full, already said, skipped at the turn's start), for a few seconds.
+  const [noteState, setNote] = useState<{ text: string; n: number } | null>(null)
+  useEffect(() => {
+    if (!noteState) return
+    const t = setTimeout(() => setNote(null), QUEUE_NOTE_MS)
+    return () => clearTimeout(t)
+  }, [noteState])
+  const showNote = (text: string) => setNote((n) => ({ text, n: (n?.n ?? 0) + 1 }))
+
+  // The turn starts: send the first queued answer that still passes, once for this turn.
+  const firedFor = useRef<string | null>(null)
+  const fireQueue = useEffectEvent(() => {
+    firedFor.current = turnKey
+    if (!queue.ids.length) return
+    const pick = pickFromQueue(queue.ids, (id) => {
+      const p = POKEDEX_BY_ID.get(id)
+      return p ? checkLocally(view.category, p, view.answers, POKEDEX_BY_ID) : null
+    })
+    setQueue({ ...queue, ids: pick.rest })
+    const note = droppedNote(pick.dropped)
+    if (note) showNote(note)
+    const p = pick.send === null ? undefined : POKEDEX_BY_ID.get(pick.send)
+    if (p) send(p, turnKey)
+  })
+  useEffect(() => {
+    if (queueShouldFire(firedFor.current, turnKey, live)) fireQueue()
+  }, [turnKey, live])
+
   const onGuess = (pokemon: Pokemon): GuessResult => {
+    if (queueOpen) {
+      const res = addToQueue(queue, pokemon, usedIds(view.answers, POKEDEX_BY_ID))
+      if (res.note) {
+        playSound('error')
+        showNote(res.note)
+      } else {
+        playSound('select')
+        setQueue(res.queue)
+        setNote(null)
+      }
+      return 'ok'
+    }
     if (!live) return 'game-over'
     const check = checkLocally(view.category, pokemon, view.answers, POKEDEX_BY_ID)
     if (!check.ok) {
       showWrong(check.reason, turnKey)
       return 'ok'
     }
-    playSound('select')
-    const forTurn = turnKey
-    setSentFor(forTurn)
-    void onAnswer(pokemon.id).then((res) => {
-      if (res.ok) return
-      setSentFor((s) => (s === forTurn ? null : s))
-      showWrong(res.reason, forTurn)
-    })
+    send(pokemon, turnKey)
     return 'ok'
+  }
+  const unqueue = (id: number) => setQueue(removeFromQueue(queue, id))
+
+  // While a round's end plays, the list keeps that round's answers (the last one included) until the new card slides in.
+  const ended = moment?.end && moment.end.round < view.round ? moment.end : null
+  const shownAnswers = ended ? ended.answers : view.answers
+
+  // On a phone the keyboard takes the bottom of the screen: once it is up, keep the box in view, with the turn's words
+  // (which name the category) above it when they fit.
+  const turnRef = useRef<HTMLDivElement>(null)
+  const keepBoxInView = () => {
+    setTimeout(() => {
+      const turnBox = turnRef.current
+      const box = turnBox?.querySelector('[data-testid=party-search]')
+      if (!turnBox || !box) return
+      const top = turnBox.getBoundingClientRect().top - 8
+      const { bottom } = box.getBoundingClientRect()
+      if (top >= 0 && bottom <= window.innerHeight) return
+      if (bottom - top <= window.innerHeight) window.scrollBy({ top })
+      else box.scrollIntoView({ block: 'nearest' })
+    }, KEYBOARD_MS)
   }
 
   return (
     <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,1fr)_18rem] md:items-start" data-screen="game">
       <TurnEvents turn={turnKey} deadlineAt={timerAt} seconds={view.seconds} onTimeUp={handleTimeUp} />
-      <PlayerRail
-        players={rail}
-        startLives={view.startLives}
-        deadlineAt={timerAt}
-        seconds={view.seconds}
-        reduceMotion={reduceMotion}
-        mineTurn={turn.mine}
-      />
 
       <div className="flex min-w-0 flex-col gap-4">
         <div className="relative grid overflow-x-clip" data-testid="party-card-slot">
@@ -301,16 +393,17 @@ export function GameScreen({ view, onAnswer, onLeave, onTimeUp, busy, error, hea
               end={moment.end}
               startedAt={moment.startedAt}
               endsAt={momentEndsAt(moment)}
+              meId={view.meId}
               reduceMotion={reduceMotion}
               onDone={() => momentDone(moment.id)}
-              className="absolute inset-x-0 bottom-0 z-20 min-h-full"
+              className="relative z-20 -my-2 [grid-area:1/1]"
             />
           )}
         </div>
 
-        <div className="flex flex-col gap-1.5 sm:gap-2" data-testid="party-turn">
+        <div ref={turnRef} className="flex flex-col gap-1.5 sm:gap-2" data-testid="party-turn" data-mine={live ? 'true' : undefined}>
           <div className="flex items-stretch gap-1.5 sm:gap-2">
-            {turn.mine && (
+            {view.deadlineAt !== null && (
               <div className="ds-box flex shrink-0 items-center justify-center px-2 py-1">
                 <TurnTimer deadlineAt={timerAt} seconds={view.seconds} size="big" showSeconds="below" reduceMotion={reduceMotion} />
               </div>
@@ -320,29 +413,38 @@ export function GameScreen({ view, onAnswer, onLeave, onTimeUp, busy, error, hea
             </p>
           </div>
           {/* Above the content after it: the shake leaves a transform (a new stacking context), and the suggestions must stay on top. */}
-          <div ref={shakeRef} className="relative z-30" data-testid="party-search">
+          <div ref={shakeRef} className="relative z-30" data-testid="party-search" onFocus={keepBoxInView}>
             <SearchBar
               pokedex={POKEDEX}
               // Suggestions are never filtered: not to the category, not even to what was said (that would give answers away).
               guessedIds={NO_IDS}
               onGuess={onGuess}
-              disabled={!live}
-              doneText={turn.mine ? (locked ? 'Get ready…' : expired ? 'Time’s up!' : 'Sending…') : turn.waiting}
-              focusWhenEnabled
+              disabled={!live && !queueOpen}
+              doneText={turn.mine ? (locked ? 'Get ready…' : expired ? 'Time’s up!' : sentName ? `Sending ${sentName}…` : 'Sending…') : turn.waiting}
+              // Focus comes to the box when your turn opens (not on others' turns: on a phone that would raise the keyboard).
+              focusWhenEnabled={turn.mine}
+              focusSignal={turnKey}
               pickSound={false}
               // Not "Who's that Pokémon?": nothing is hidden here, the player names any Pokémon that fits the category.
-              placeholder="Name a Pokémon!"
+              placeholder={queueOpen ? 'Queue an answer' : 'Name a Pokémon!'}
+              actionLabel={queueOpen ? 'Queue' : 'Guess'}
             />
           </div>
           {/* The reason shows for WRONG_MS, then the line goes (the live region stays for the next one). */}
           <p className={`text-center tx-9 leading-4 text-ds-red-dark ${wrong ? '' : 'sr-only'}`} role="alert" data-testid="party-wrong">
             {wrong?.reason ?? ''}
           </p>
+          {canQueue && <QueueChips ids={queue.ids} onRemove={unqueue} />}
+          <p className={`text-center tx-9 leading-4 ${noteState ? '' : 'sr-only'}`} role="status" data-testid="party-queue-note">
+            {noteState?.text ?? ''}
+          </p>
         </div>
+
+        <PlayerRail players={rail} startLives={view.startLives} seconds={view.seconds} reduceMotion={reduceMotion} />
       </div>
 
       <div className="flex min-w-0 flex-col gap-4">
-        <AnswersList answers={view.answers} meId={view.meId} />
+        <AnswersList answers={shownAnswers} meId={view.meId} title={ended ? `Round ${ended.round}` : 'This round'} />
         <div className="flex flex-col gap-1.5 sm:gap-2">
           {error && (
             <p role="alert" className="tx-9 leading-4 text-ds-red-dark" data-testid="party-game-error">
@@ -386,21 +488,26 @@ export function GameScreen({ view, onAnswer, onLeave, onTimeUp, busy, error, hea
 }
 
 const NO_IDS: number[] = []
+/** How long a note about the queue stays under it. */
+const QUEUE_NOTE_MS = 4000
+/** About how long a phone keyboard takes to come up, before the box is scrolled into view. */
+const KEYBOARD_MS = 350
 
 // ---------------------------------------------------------------------------------------------------------------
 
 interface PlayerRailProps {
   players: RailPlayer[]
   startLives: number
-  deadlineAt: number | null
   seconds: number
   reduceMotion: boolean
-  /** On this browser's turn the big timer sits by the search box, so the rail's active tile carries only the icon. */
-  mineTurn: boolean
 }
 
-/** The players in turn order. The active one is pressed in and carries the timer; out players are greyed with ✕ OUT. */
-const PlayerRail = memo(function PlayerRail({ players, startLives, deadlineAt, seconds, reduceMotion, mineTurn }: PlayerRailProps) {
+/**
+ * The players in turn order. The active one is pressed in and marked with the timer icon and "Turn" (the countdown itself
+ * sits by the search box, near the card, on every turn); out players are greyed with ✕ OUT. Phones scroll it sideways;
+ * from 768 px it wraps, so everyone shows.
+ */
+const PlayerRail = memo(function PlayerRail({ players, startLives, seconds, reduceMotion }: PlayerRailProps) {
   const railRef = useRef<HTMLOListElement>(null)
   const active = players.find((p) => p.isTurn)?.id
   // Keep the player whose turn it is in view: the rail scrolls sideways on phones.
@@ -412,14 +519,14 @@ const PlayerRail = memo(function PlayerRail({ players, startLives, deadlineAt, s
   }, [active, reduceMotion])
 
   return (
-    <section className="ds-box min-w-0 px-2 py-2 md:col-span-2" aria-label="Players">
-      <ol ref={railRef} className="party-rail flex gap-1.5 overflow-x-auto pb-1 [justify-content:safe_center] sm:gap-2" data-testid="party-rail">
+    <section className="ds-box min-w-0 px-2 py-2" aria-label="Players">
+      <ol ref={railRef} className="party-rail flex gap-1.5 overflow-x-auto pb-1 [justify-content:safe_center] sm:gap-2 md:flex-wrap md:pb-0" data-testid="party-rail">
         {players.map((p) => (
           <RailTile
             key={p.id}
             player={p}
             startLives={startLives}
-            deadlineAt={p.isTurn && !mineTurn ? deadlineAt : null}
+            deadlineAt={null}
             seconds={seconds}
             reduceMotion={reduceMotion}
           />
@@ -449,10 +556,19 @@ function RailTile({
       data-player={p.id}
       data-status={status}
       aria-current={p.isTurn ? 'true' : undefined}
-      className={`bevel relative flex w-[6.5rem] shrink-0 flex-col items-center gap-1 px-2.5 pt-2.5 pb-2.5 text-center tx-9 leading-4 ${
+      className={`bevel relative flex w-[6.5rem] shrink-0 flex-col items-center gap-1 px-2.5 pt-[22px] pb-2.5 text-center tx-9 leading-4 ${
         p.isTurn ? 'bevel-pressed' : ''
-      } ${p.out ? 'party-out' : ''}`}
+      } ${p.out ? 'party-out' : ''} ${p.isMe ? 'party-me' : ''}`}
+      data-me={p.isMe ? 'true' : undefined}
     >
+      {/* Your own card: a "YOU" tag in its corner (every card keeps room for it above the sprite) and a heavier frame
+          (party.css), never colour alone. Every card has
+          the same rows, so names and hearts line up across the rail. */}
+      {p.isMe && (
+        <span className="absolute top-1.5 left-1.5 z-10 bg-ds-ink px-1 tx-8 leading-4 text-ds-paper" aria-hidden="true" data-testid="party-you-tag">
+          YOU
+        </span>
+      )}
       <SpriteImg
         sources={iconSources({ id: p.icon, dexNumber: p.icon })}
         crop={24}
@@ -461,13 +577,13 @@ function RailTile({
         height={40}
         className={`h-10 w-10 shrink-0 ${p.out ? 'grayscale' : ''}`}
       />
-      <p className="w-full leading-4 [overflow-wrap:anywhere]">
+      {/* Two lines kept for every name (12 letters can wrap), so the hearts below sit at the same height on every card. */}
+      <p className="min-h-[2lh] w-full leading-4 [overflow-wrap:anywhere]" data-testid="party-rail-name">
         {p.nickname}
         {p.isMe && <span className="sr-only"> (you)</span>}
       </p>
-      {p.isMe && <p className="tx-8 leading-4 text-ds-frame" aria-hidden="true">You</p>}
       <Lives lives={p.lives} lost={p.lost} label={livesText(p.lives, startLives, p.out)} />
-      <div className="mt-auto flex min-h-6 items-center justify-center gap-1 tx-8 leading-4">
+      <div className="mt-auto flex min-h-8 items-center justify-center gap-1 tx-8 leading-4">
         {p.out ? (
           <>
             <ResultMark kind="mismatch" scale={2} className="" />
@@ -520,12 +636,53 @@ function Lives({ lives, lost, label }: { lives: number; lost: number; label: str
 
 // ---------------------------------------------------------------------------------------------------------------
 
+/**
+ * Your queued answers, in the order they'll be tried: small chips under the box, each a button that takes it out. With
+ * none queued, one line says what the queue is for (the row keeps its height, so the rail doesn't jump).
+ */
+function QueueChips({ ids, onRemove }: { ids: number[]; onRemove: (id: number) => void }) {
+  return (
+    <div className="flex min-h-11 flex-wrap items-center justify-center gap-1.5 sm:gap-2" data-testid="party-queue">
+      {ids.length === 0 ? (
+        <p className="text-center tx-9 leading-4 text-ds-frame">Queue up to {QUEUE_MAX} answers for your turn.</p>
+      ) : (
+        <>
+          <p className="tx-9 leading-4 max-sm:sr-only" id="party-queue-title">
+            Queued:
+          </p>
+          <ol className="contents" aria-labelledby="party-queue-title">
+            {ids.map((id, i) => {
+              const p = POKEDEX_BY_ID.get(id)
+              const name = p?.name ?? `#${id}`
+              return (
+                <li key={id} className="flex">
+                  <button
+                    type="button"
+                    onClick={() => onRemove(id)}
+                    aria-label={`${i + 1}. ${name}: remove from your queue`}
+                    className="ds-button bevel-paper flex h-11 min-w-0 items-center gap-1 pr-2.5 pl-1 tx-9 leading-4 text-ds-ink"
+                    data-pokemon-id={id}
+                  >
+                    <SpriteImg sources={iconSources(p ?? { id, dexNumber: id })} crop={24} alt="" width={32} height={32} className="h-8 w-8 shrink-0" />
+                    <span className="min-w-0 break-words text-left">{name}</span>
+                    <ResultMark kind="mismatch" scale={2} className="ml-1 shrink-0" />
+                  </button>
+                </li>
+              )
+            })}
+          </ol>
+        </>
+      )}
+    </div>
+  )
+}
+
 /** This round's answers, newest on top: sprite, name and who said it. */
-function AnswersList({ answers, meId }: { answers: GameAnswer[]; meId: string }) {
+function AnswersList({ answers, meId, title }: { answers: GameAnswer[]; meId: string; title: string }) {
   return (
     <section className="ds-box px-4 py-4 tx-10 leading-5 sm:px-5" aria-labelledby="party-answers-title">
       <h3 id="party-answers-title" className="mb-3 tx-11 leading-5">
-        This round
+        {title}
       </h3>
       {answers.length === 0 ? (
         <p className="text-ds-frame">No answers yet.</p>
