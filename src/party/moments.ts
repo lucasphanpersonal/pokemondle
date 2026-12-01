@@ -231,7 +231,7 @@ export function timeUpFrame(m: Pick<ActiveMoment, 'startedAt' | 'eventAt'>, text
     return { art: { kind: 'spent' }, letters: has ? textLength : 0, alsoFit: has, popped: true }
   }
   let art: TimeUpFrame['art']
-  if (t < SWELL_MS) art = { kind: 'swell', swell: 1.25 + 0.15 * (t / SWELL_MS) }
+  if (t < SWELL_MS) art = { kind: 'swell', swell: 1.125 + 0.125 * (t / SWELL_MS) }
   else if (t < SWELL_MS + frames * BURST_FRAME_MS) art = { kind: 'burst', frame: Math.floor((t - SWELL_MS) / BURST_FRAME_MS) }
   else art = { kind: 'spent' }
   if (m.eventAt === null) return { art, letters: 0, alsoFit: false, popped: t >= SWELL_MS }
