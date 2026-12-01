@@ -74,7 +74,7 @@ function ExampleGuess() {
   return (
     <figure className="space-y-2">
       <figcaption>
-        Example: you guess <strong>Bulbasaur</strong> and the answer is Bellossom.
+        Example: you guess <strong>Bulbasaur</strong> and the answer is <strong>Bellossom</strong>.
       </figcaption>
       <ul aria-label="Example guess" className="grid">
         <GuessCard guess={EXAMPLE_GUESS} feedback={compareGuess(EXAMPLE_GUESS, EXAMPLE_ANSWER)} animate={false} cards="single" />
