@@ -95,13 +95,13 @@ export const fitsCategory = (category: Category, p: Pokemon): boolean =>
 
 const article = (text: string): string => (/^[aeiou]/i.test(text) ? 'an' : 'a')
 
-/** The chip text for a part: "Fire type", "Pure Fire", "Normal and Flying", "Gen 4", "Stage 2", "Over 100 kg". */
+/** The chip text for a part: "Fire type", "Monotype Fire", "Normal and Flying", "Gen 4", "Stage 2", "Over 100 kg". */
 export function partLabel(part: Part): string {
   switch (part.kind) {
     case 'type':
       return `${part.value} type`
     case 'pure':
-      return `Pure ${part.value}`
+      return `Monotype ${part.value}`
     case 'pair':
       return `${part.value[0]} and ${part.value[1]}`
     case 'gen':
@@ -130,7 +130,7 @@ export const categoryParts = (category: Category): string[] => sortParts(categor
 function partPhrase(part: Part): string {
   switch (part.kind) {
     case 'pure':
-      return `pure ${part.value} type`
+      return `monotype ${part.value} Pokémon`
     case 'pair':
       return `${part.value[0]} and ${part.value[1]} type`
     case 'size':
@@ -161,7 +161,7 @@ function failReason(part: Part, name: string): string {
     case 'type':
       return `${name} isn't ${article(part.value)} ${part.value} type`
     case 'pure':
-      return `${name} isn't a pure ${part.value} type`
+      return `${name} isn't a monotype ${part.value} Pokémon`
     case 'pair':
       return `${name} isn't ${part.value[0]} and ${part.value[1]}`
     case 'gen':

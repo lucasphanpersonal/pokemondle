@@ -43,7 +43,7 @@ function WordChip({ text, swatch }: { text: string; swatch?: string }) {
   )
 }
 
-/** One part of the category as its chip(s). A pure type is "PURE" + the type; a pair is both types. */
+/** One part of the category as its chip(s). A monotype is "MONOTYPE" + the type; a pair is both types. */
 function PartChip({ part }: { part: Part }) {
   const label = partLabel(part)
   let body
@@ -54,7 +54,7 @@ function PartChip({ part }: { part: Part }) {
     case 'pure':
       body = (
         <>
-          <WordChip text="Pure" />
+          <WordChip text="Monotype" />
           <TypeChip type={part.value} />
         </>
       )
