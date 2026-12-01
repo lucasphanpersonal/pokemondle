@@ -307,9 +307,18 @@ describe('the burst art', () => {
     for (let f = 0; f < BURST_FRAMES; f++) {
       const g = burstGrid(f)
       expect(g).toHaveLength(BURST_H)
-      for (const row of g) expect(row).toMatch(new RegExp(`^[.kWSORMm]{${BURST_W}}$`))
+      for (const row of g) expect(row).toMatch(new RegExp(`^[.kWSORDMm]{${BURST_W}}$`))
       expect(g.join('').replace(/\./g, '').length).toBeGreaterThan(20)
     }
+  })
+
+  it('rests on a solid fireball over smoke, not an empty ring', () => {
+    const g = burstGrid(BURST_FRAMES - 1)
+    const mid = BURST_W / 2
+    // Fire in the middle, smoke around it, and filled across (no hole where the middle was).
+    expect('WS').toContain(g[mid][mid])
+    expect(g.join('')).toMatch(/[DMm]/)
+    for (const row of g.slice(6, BURST_H - 6)) expect(row.slice(6, BURST_W - 6)).not.toContain('.')
   })
 })
 
