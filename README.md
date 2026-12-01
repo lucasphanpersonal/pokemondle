@@ -70,9 +70,10 @@ The timer is Voltorb's in-game sprite (`TurnTimer.tsx`, loaded through `SpriteIm
 in the last 5 s the bar and the number turn red and Voltorb swells a little; the seconds also show as a number. It sits
 big beside the text box on every turn. An answer is checked on the page first with the
 category engine (`checkAnswer`): a wrong one is never played, the box shakes and the reason ("Squirtle isn't a
-Fire type") shows under it for 1.5 s. The page also sends it as a `miss` (display only: it costs nothing), so everyone else
-in the room sees it live: for 2.5 s it covers the turn's text box with who guessed, the Pokémon's sprite and name struck
-through, and a ✕ with the short reason ("not a Fire type", "already said"), with a buzz. Wrong guesses never go in the
+Fire type") shows under it for 3 s. The page also sends it as a `miss` (display only: it costs nothing), so everyone else
+in the room sees it live: for 4 s it covers the turn's text box with who guessed, the Pokémon's sprite and name struck
+through, and a ✕ with the short reason ("not a Fire type", "already said"), with a buzz (a newer wrong guess
+replaces it and starts its 4 s over; it goes when the turn passes, and the guesser's own reason line works the same way). Wrong guesses never go in the
 answers list, and at most 3 per player per turn are shown (`party_misses`, see `supabase/README.md`). Queued answers
 skipped at the turn's start are never sent, so they never show. Sounds (`sounds.ts`, synthesised and played at the player's volume through
 `playNotes` in `src/lib/sound.ts`): a tick each second, faster in the last 5, a chime for each valid answer, a buzz for
@@ -94,8 +95,10 @@ tier), so rotating the starter evens out who gets the first pick; nothing else f
 Every round opens with a **3, 2, 1, Go!** lead-in (`party_rooms.starts_at`, shown over the category card from the server's
 clock; the timer, its ticks and the search box start at Go, and the card's category stays readable in the turn box's
 sentence). The server sets `deadline = starts_at + seconds`, refuses an answer that arrives before Go (`not_yet`, 300 ms
-grace), and adds the end-of-round moment's time (2.5 s after a time's up, 1.5 s after a cleared or over round) so the
-count isn't hidden behind it. Mid-lap turns have no lead-in. Queued answers are only sent once the turn is open (at Go
+grace), and adds the end-of-round moment's time (6.5 s after a time's up that ends the round, 5.5 s after a cleared or over
+round; `party__moment_pause`, matched by `CLEARED_MS` / `TIMEUP_ROUND_MS` in `moments.ts` and checked by
+`roundPause.test.ts`) so the round's last answer stays readable and the count isn't hidden behind it (the banner also
+leaves by the time the "3" is due on that screen). Mid-lap turns have no lead-in. Queued answers are only sent once the turn is open (at Go
 on a round's first turn, never during the count); the unlock is keyed on the round, so a small re-estimate of the server clock doesn't lock the box
 again. Reduced motion: the same digits without the pop. Try it with
 `/party/?mock=game&countdown=1`.
@@ -103,7 +106,7 @@ again. Reduced motion: the same digits without the pop. Try it with
 Time's up and the **end of a round** play over the category card on every screen in the room, driven by the server's
 `party_rooms.last_event` (so everyone sees them, not only the player whose time ran out), and once each however
 often or late the event arrives (`moments.ts`: a round's end is keyed by game and round, a time's up by its turn too, since
-a round can have several; an event already there when the screen opens is not replayed). **Time's up** (about 2.5 s):
+a round can have several; an event already there when the screen opens is not replayed). **Time's up** (about 2.5 s mid-lap; 6.5 s when it ends the round):
 Voltorb swells and bursts in a pixel explosion drawn in code (`burstGrid` in `burstArt.ts`: a fireball that settles onto a
 smoke cloud, which stays once the burst is spent) with a pop, and
 "Time's up! Brock lost a life." (or "…is out!", "You…" on their own screen) types out. Mid-lap that's all, and play goes
@@ -113,8 +116,8 @@ shares (room id, game and round) and the round's answers as the server lists the
 same three (the names as one line that wraps between words, then the sprites). The countdown reaching zero on screen starts the
 burst straight away (keeping room for "Also fit" only when it is the lap's last turn, `GameView.lastTurnOfLap`); the
 server's event then fills in the words (if it doesn't come within 1.5 s, the burst goes away).
-**Round cleared** (about 1.5 s): a fanfare, "Round cleared!" between two stars and the new tier when it changed ("Now:
-Hard"). **Round over** (about 1.5 s, when the lap ended with an answer but somebody failed in it): "Round over!" and
+**Round cleared** (5.5 s): a fanfare, "Round cleared!" between two stars and the new tier when it changed ("Now:
+Hard"). **Round over** (5.5 s, when the lap ended with an answer but somebody failed in it): "Round over!" and
 "New category!" (or the new tier), no stars and no fanfare. Both name the answer that ended the round with its sprite
 ("Brock: Charizard", "You: …" on the answerer's screen; also when the pool ran out), and while they play the answers
 list keeps the finished round's answers (headed "Round N") instead of jumping to the new round's empty list. The last

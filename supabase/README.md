@@ -272,8 +272,11 @@ cleared or over, so the tier keeps rising lap by lap.
   entry); every later turn and round gets the same. A first game's seat 0 is random; after Play again seat 0 is the player who
   joined after the previous game's first starter (`game_first_starter`, join order, wrapping), so the first turn rotates too
   (migration 20261201180000).
-- **Lead-in:** `party__begin_round` (round 1 of a game, and every new round) sets `starts_at = now() + 3 s` (plus 2.5 s after a time's up or
-  1.5 s after a cleared / over round, the moment the clients play first) and `deadline = starts_at + seconds` (the room's `turn_time`). An answer before
+- **Lead-in:** `party__begin_round` (round 1 of a game, and every new round) sets `starts_at = now() + 3 s` plus the pause for the moment the clients play first,
+  `party__moment_pause(kind)`: 6.5 s after a time's up that ends the round, 5.5 s after a cleared / over round (migration
+  20261201220000; `src/party/moments.ts` `TIMEUP_ROUND_MS` / `CLEARED_MS` match it, checked by `src/party/roundPause.test.ts`),
+  so the round's last answer stays readable and the 3, 2, 1 isn't hidden; nothing times out and no answer is taken during it,
+  since the deadline only starts at `starts_at`) and `deadline = starts_at + seconds` (the room's `turn_time`). An answer before
   `starts_at - 300 ms` is refused with `not_yet` (409; refused, not held, because every client locks the box until Go). Turns that
   pass on mid-lap have no lead-in. Timeouts and the grace use the real `deadline`. The session setting `party.lead_seconds` (direct
   database sessions only; the pgTAP tests set it to 0, `41_party_lead_in` runs without it) overrides the lead-in.

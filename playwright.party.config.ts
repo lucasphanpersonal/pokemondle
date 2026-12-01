@@ -10,7 +10,8 @@ export default defineConfig({
   testDir: './e2e/live',
   // One game at a time: the tests share the stack's per-network caps and its once-a-second sweep.
   workers: 1,
-  timeout: 120_000,
+  // Four rounds, each opening after the round-end moment (5.5 to 6.5 s) and the 3 s count.
+  timeout: 180_000,
   // No retries: the game must pass first time (a retry once hid the host's missing-guest bug, fixed in src/party/resync.ts).
   retries: 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
