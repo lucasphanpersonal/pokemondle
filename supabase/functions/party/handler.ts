@@ -8,7 +8,7 @@ import type { Category } from '../_shared/party/types.ts'
 
 export const MAX_BODY_BYTES = 4 * 1024
 
-export const ACTIONS = ['create', 'join', 'rejoin', 'settings', 'start', 'answer', 'remove', 'leave', 'play_again'] as const
+export const ACTIONS = ['create', 'join', 'rejoin', 'settings', 'start', 'answer', 'miss', 'remove', 'leave', 'play_again'] as const
 export type Action = (typeof ACTIONS)[number]
 
 /** The room columns the function reads (public data, the same rows clients get over Realtime). */
@@ -99,6 +99,7 @@ export const ERROR_STATUS: Record<string, number> = {
   bad_settings: 400,
   bad_deck: 400,
   bad_answer: 400,
+  not_wrong: 409,
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -286,7 +287,10 @@ export async function handleParty(req: PartyRequest, deps: PartyDeps): Promise<P
         }))
         return finish(await deps.rpc('party_start', { p_room_id: v.room_id, p_player_id: v.player_id, p_token: v.token, p_deck: deck }))
       }
-      case 'answer': {
+      case 'answer':
+      case 'miss': {
+        // answer: a guess to play. miss: a guess the browser already judged wrong, sent only so the room sees it
+        // (display only: a miss never plays an answer, even if it turns out to fit).
         const f = collect<{ room_id: string; player_id: string; token: string; pokemon_id: number }>(body, {
           ...playerAuth,
           pokemon_id: (v) => (typeof v === 'number' && Number.isInteger(v) && v > 0 ? { ok: true, value: v } : bad('bad_answer')),
@@ -306,7 +310,21 @@ export async function handleParty(req: PartyRequest, deps: PartyDeps): Promise<P
         const used = new Set(ctx.used)
         const check = checkAnswer(category, pokemon, used)
         if (!check.ok) {
-          // A wrong answer costs time, not a life: reply, write nothing.
+          // A wrong answer costs time, not a life. A miss is recorded for the room to see (SQL checks the token, the
+          // turn, the deadline and the per-turn cap, and writes nothing else); an answer that turns out wrong (a
+          // rare race with the browser's own check) is only refused, so the answer path stays one read.
+          if (action === 'miss') {
+            const res = await deps.rpc('party_record_miss', {
+              p_room_id: v.room_id,
+              p_player_id: v.player_id,
+              p_token: v.token,
+              p_pokemon_id: pokemon.id,
+              p_species: pokemon.dexNumber,
+              p_why: check.why,
+              p_reason: check.reason,
+            })
+            return finish(res)
+          }
           return reply(200, {
             ok: false,
             error: 'wrong_answer',
@@ -316,6 +334,7 @@ export async function handleParty(req: PartyRequest, deps: PartyDeps): Promise<P
             server_time: deps.now(),
           })
         }
+        if (action === 'miss') return fail('not_wrong')
         const exhausted = speciesLeft(category, deps.dataset, new Set([...used, pokemon.dexNumber])) === 0
         return finish(
           await deps.rpc('party_apply_answer', {

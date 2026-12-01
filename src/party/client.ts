@@ -139,7 +139,7 @@ export interface Subscription {
 
 export type ChannelStatus = 'SUBSCRIBED' | 'CHANNEL_ERROR' | 'TIMED_OUT' | 'CLOSED'
 
-/** Postgres Changes on the room's three live tables (not the deck: see fetchDeck), filtered by room id. supabase-js reconnects by itself and reports each
+/** Postgres Changes on the room's four live tables (not the deck: see fetchDeck), filtered by room id. supabase-js reconnects by itself and reports each
  * (re)subscription through onStatus; the caller refetches the snapshot on SUBSCRIBED. SUBSCRIBED can come before the
  * server streams Postgres Changes for the channel; the server's later "system" ok for postgres_changes calls
  * onChangesReady (when the server sends one), so the caller can read again (resync.ts). */
@@ -151,13 +151,15 @@ export function subscribeToRoom(
   onChangesReady?: () => void,
 ): Subscription {
   let channel = client.channel(`party:${roomId}:${Math.random().toString(36).slice(2, 8)}`)
-  const tables: [PartyTable, string][] = [
-    ['party_rooms', `id=eq.${roomId}`],
-    ['party_players', `room_id=eq.${roomId}`],
-    ['party_answers', `room_id=eq.${roomId}`],
+  const tables: [PartyTable, string, '*' | 'INSERT'][] = [
+    ['party_rooms', `id=eq.${roomId}`, '*'],
+    ['party_players', `room_id=eq.${roomId}`, '*'],
+    ['party_answers', `room_id=eq.${roomId}`, '*'],
+    // Wrong guesses, shown live for a moment: only new rows matter.
+    ['party_misses', `room_id=eq.${roomId}`, 'INSERT'],
   ]
-  for (const [table, filter] of tables) {
-    channel = channel.on('postgres_changes', { event: '*', schema: 'public', table, filter }, (payload) => {
+  for (const [table, filter, event] of tables) {
+    channel = channel.on('postgres_changes', { event, schema: 'public', table, filter }, (payload) => {
       const event = payload.eventType as ChangeKind
       const row = (event === 'DELETE' ? payload.old : payload.new) as Record<string, unknown>
       onChange(table, event, row ?? {})

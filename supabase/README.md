@@ -196,15 +196,16 @@ transaction that locks the room row (`select ... for update`).
 | `party_players` | `id`, `room_id`, `nickname`, `icon` (a starter's dex number), `joined_at`, `seat` (0-7 turn order; null = watching or lobby), `lives`, `is_out`, `answers_given`, `gone_at` / `gone_reason` (`left`, `removed`, `dropped`) | select + Realtime (no token, no last_seen) |
 | `party_categories` | the dealt deck: `room_id`, `game_no`, `deck_no` (1 = round 1), `parts` (the engine's `Category` JSON), `tier`, `pool`, `seconds` (always the room's `turn_time` at Start, set by a before-insert trigger), `result` (`cleared` / `failed` once its round ends) | select only (not in Realtime since migration 20261128160000) |
 | `party_answers` | `room_id`, `game_no`, `round`, `player_id`, `pokemon_id`, `species`, `created_at`; unique `(room_id, game_no, round, species)` | select + Realtime |
+| `party_misses` | wrong guesses shown live to the room (migration 20261201200000): `room_id`, `game_no`, `round`, `turn_no`, `player_id`, `pokemon_id`, `species`, `why` (`part` / `used`), `reason` (the engine's sentence, at most 120 characters), `created_at`. Display only; at most 3 per player per turn; kept until the room is cleaned up | select + Realtime (clients use inserts only) |
 | `party_tokens` | `player_id`, `token_hash` (sha256 hex), `last_seen` | nothing |
 | `party_room_codes` | `code` (4 letters from `BCDFGHJKMNPQRSTVWXYZ`), `room_id` | nothing (so nobody can list open rooms) |
 | `party_network_hits` | per-network create/join counts (`ip_hash`, `action`, `at`), kept 1 day | nothing |
 
-Row-level security is on everywhere. anon, authenticated and service_role may only `select` the first four tables; nobody but the
+Row-level security is on everywhere. anon, authenticated and service_role may only `select` the first five tables; nobody but the
 owner can insert, update or delete any table: all writes go through the functions below. A player "in the turn order" means
 `seat is not null and not is_out and gone_at is null`.
 
-Realtime: `party_rooms`, `party_players` and `party_answers` are in the `supabase_realtime` publication. `party_categories`
+Realtime: `party_rooms`, `party_players`, `party_answers` and `party_misses` are in the `supabase_realtime` publication. `party_categories`
 is not (migration 20261128160000): `party_start` inserts the whole deck at once, and Realtime would send one message per row
 to every player (480 at once for a 60-entry deck and 8 players, against the free plan's 100 per second). Read a game's deck
 with a select when the room row shows a running game whose deck you lack, and take a category's `result` from the room's
@@ -248,6 +249,7 @@ doesn't match the player (or a player not in that room, or already gone where it
 | `party_settings(p_room_id, p_player_id, p_token, p_lives int, p_start_tier text, p_turn_time int = null)` | service | `{ok, room}` (`room`: the `party_rooms` row after the change; `p_turn_time` null keeps the room's); `not_host`, `not_lobby`, `bad_settings` (also a turn time other than 10, 15, 20, 30) |
 | `party_start(p_room_id, p_player_id, p_token, p_deck jsonb)` | service | `{ok, game_no, players}`; `not_host`, `not_lobby`, `too_few_players` (< 2 present), `bad_deck` |
 | `party_apply_answer(p_room_id, p_player_id, p_token, p_pokemon_id int, p_species int, p_pool_exhausted boolean = false)` | service | `{ok, result: 'passed', 'cleared' or 'round_over', round, turn_player_id, deadline, turn_no, room, answer}` (`room`: the `party_rooms` row after the answer; `answer`: the `party_answers` row it added); `not_playing`, `not_your_turn`, `already_used`, `bad_answer`, `not_yet`, `too_late` (see below) |
+| `party_record_miss(p_room_id, p_player_id, p_token, p_pokemon_id int, p_species int, p_why text, p_reason text)` | service | Display only: records a wrong guess for the room to see (writes `party_misses` and nothing else: no lives, turn, deadline, `last_event` or `last_activity`). `{ok, recorded: true, miss}` or `{ok, recorded: false, skipped: 'cap' / 'too_soon' / 'repeat'}` (3 per player per turn, 500 ms apart, one per Pokémon per turn); refusals `no_room`, `bad_token`, `bad_answer` (ids out of range, `why` not `part`/`used`, empty or over-long reason), `not_playing`, `not_your_turn`, `not_yet`, `too_late` (none of those is a wrong guess, and nothing is written; `too_late` does not time the turn out) |
 | `party_answer_context(p_room_id uuid)` | service | read only: `{status, game_no, round, category_no, turn_player_id, parts, used}` (`parts`: the current category, null if none; `used`: this round's species), or null for an unknown room. What checking an answer needs, in one read. |
 | `party_leave(p_room_id, p_player_id, p_token)` | service | `{ok}`; `bad_token` |
 | `party_remove(p_room_id, p_player_id, p_token, p_target_id uuid)` | service | `{ok}`; `not_host`, `no_player` (unknown, self, or already removed) |
@@ -325,7 +327,8 @@ What the function must do, and what it can rely on SQL for:
 4. **Answer.** Read the room's turn, the current category and the species already used this round with one call,
    `party_answer_context(room)` (it used to be three selects in a row). Run `checkAnswer(category, pokemon, usedSpecies)`. If
    it fails, reply with its reason and **do not call `party_apply_answer`** (a wrong
-   answer costs time, not a life, and nothing is written). If it fits, compute `p_pool_exhausted` = no unused species fits once this
+   answer costs time, not a life, and nothing is written). The separate `miss` action is how the room sees a wrong guess: the
+   same checks, then `party_record_miss` with the engine's `why` and `reason` (never a guess that fits). If it fits, compute `p_pool_exhausted` = no unused species fits once this
    one is added (`speciesLeft(...) === 0`), and call `party_apply_answer(room, player, token, pokemon.id, pokemon.dexNumber,
    exhausted)`. SQL then decides the turn, the deadline (with the grace), the "already used" race, lives and rounds, so a stale read
    by the function does no harm.
@@ -334,7 +337,7 @@ What the function must do, and what it can rely on SQL for:
    `bad_settings`, `bad_deck`, `bad_answer` 400. A thrown SQL error is a 500.
 6. **Not the function's job:** timeouts (clients call `party_timeout` at zero, cron backs them up), heartbeats (clients call
    `party_heartbeat` every 4 s; it returns `server_time` for the clock offset), and Realtime (clients subscribe to the room,
-   players and answers, and read the deck with a select).
+   players, answers and wrong guesses, and read the deck with a select).
    Settings and answer replies also carry the rows they wrote (`room`, `answer`), so the player who acted sees the change
    without waiting for Realtime; everyone else still gets it from Realtime.
 
@@ -383,6 +386,7 @@ Actions (`auth` = `room_id`, `player_id`, `token` as returned by create or join)
 | `settings` | auth, `lives`, `start_tier`, optional `turn_time` (left out: unchanged) | `{ok, room}` (the room row after the change) | `403 not_host`, `409 not_lobby`, `bad_settings` |
 | `start` | auth | `{ok, game_no, players}`; deals the deck (seeded random, sized for the players present, from the room's `start_tier`) | `401 bad_token`, `403 not_host`, `404 no_room`, `409 not_lobby`, `409 too_few_players` |
 | `answer` | auth, `pokemon_id` | `{ok, result: 'passed', 'cleared' or 'round_over', round, turn_player_id, deadline, turn_no, room, answer}` (see below) | see below |
+| `miss` | auth, `pokemon_id` | a guess the page judged wrong, sent so the room sees it (display only, never played): `{ok, recorded, miss?}` from `party_record_miss` | `400 bad_answer` (not in the dataset), `403 not_your_turn`, `409 not_playing`, `409 not_wrong` (it fits: nothing happens), and `party_record_miss`'s refusals (`too_late`, `not_yet`, `bad_token`) |
 | `remove` | auth, `target_id` | `{ok}` | `403 not_host`, `404 no_player` (unknown, self, or already gone) |
 | `leave` | auth | `{ok}`; the token stops working | `401 bad_token` |
 | `play_again` | auth | `{ok}`; the room goes back to the lobby (the host then calls `start` again) | `403 not_host`, `409 not_over` |
@@ -404,12 +408,12 @@ first.
 
 **Statuses.** `400` bad field or JSON (`invalid_json`, `invalid_body`, `unknown_action`, the field errors above, `bad_settings`, `bad_deck`, `bad_answer`);
 `401 bad_token`; `403 forbidden` (origin), `not_host`, `not_your_turn`; `404 no_room`, `no_player`; `405 method_not_allowed`; `409 not_lobby`, `not_playing`,
-`not_over`, `room_full`, `too_few_players`, `already_used`, `too_late`, `not_yet`; `413 too_large`; `429 rate_limited`; `500 server_error` (a database error;
+`not_over`, `room_full`, `too_few_players`, `already_used`, `too_late`, `not_yet`, `not_wrong`; `413 too_large`; `429 rate_limited`; `500 server_error` (a database error;
 only its code is logged, never a token or the message).
 
 **Caps.** `create`: 20 per network per hour; `join`: 120 per network per hour (`party_network_hit` with `sha256(salt|ip|<ip>)`, the same daily
 salt as `track`, kept in `_shared/network.ts`). Override with the function secrets `MAX_PARTY_CREATES_PER_HOUR` and `MAX_PARTY_JOINS_PER_HOUR`.
 A request that carries no IP skips the cap, as in `track`. Not rate limited: `rejoin`, `settings`, `start`, `answer`, `remove`, `leave`,
-`play_again` (they need a valid token, and `start` checks the token before it deals the deck).
+`play_again` (`miss` is capped per turn in SQL instead) (they need a valid token, and `start` checks the token before it deals the deck).
 
 Not handled here (the client calls SQL directly): `party_timeout` at zero, `party_heartbeat` every 4 s, and Realtime reads (see "Party database").

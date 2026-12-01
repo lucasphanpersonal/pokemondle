@@ -9,6 +9,8 @@ import {
   nextRoundStarter,
   HURRY_MS,
   livesText,
+  missShortReason,
+  missShows,
   nextTick,
   timeUpDue,
   turnKeyOf,
@@ -261,5 +263,28 @@ describe('leadIn', () => {
     expect(leadInLocked(at + 1, at)).toBe(true)
     expect(leadInLocked(at, at)).toBe(false)
     expect(leadInLocked(null, at)).toBe(false)
+  })
+})
+
+describe('wrong guesses shown to the room', () => {
+  const fire: Category = [{ kind: 'type', value: 'Fire' }]
+  const byName = (n: string) => POKEDEX.find((p) => p.name === n)!
+  it('shortens the engine reason to the part that failed, or "already said"', () => {
+    const squirtle = byName('Squirtle')
+    const check = checkLocally(fire, squirtle, [], POKEDEX_BY_ID)
+    expect(check.ok).toBe(false)
+    if (check.ok) return
+    expect(missShortReason(check.why, check.reason, squirtle.name)).toBe('not a Fire type')
+    expect(missShortReason('part', 'Onix doesn\'t have Levitate', 'Onix')).toBe("doesn't have Levitate")
+    expect(missShortReason('part', 'Onix isn\'t in the Water 1 egg group', 'Onix')).toBe('not in the Water 1 egg group')
+    expect(missShortReason('used', 'Vulpix was already said', 'Vulpix')).toBe('already said')
+    expect(missShortReason('used', 'Vulpix (Alola) is a form of a Pokémon that was already said', 'Vulpix (Alola)')).toBe('already said')
+  })
+  it("flashes someone else's miss during its turn only", () => {
+    const miss = { playerId: 'b', turnNo: 5 }
+    expect(missShows(miss, 'a', 5)).toBe(true)
+    expect(missShows(miss, 'b', 5)).toBe(false)
+    expect(missShows(miss, 'a', 6)).toBe(false)
+    expect(missShows(null, 'a', 5)).toBe(false)
   })
 })

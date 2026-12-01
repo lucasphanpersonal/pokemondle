@@ -103,7 +103,27 @@ export interface AnswerRow {
   created_at: string
 }
 
-export type PartyTable = 'party_rooms' | 'party_players' | 'party_categories' | 'party_answers'
+/**
+ * A wrong guess, recorded so the whole room sees it live (party_misses, migration 20261201200000). Display only: it
+ * changes nothing in the game. The server keeps at most 3 per player per turn.
+ */
+export interface MissRow {
+  id: number
+  room_id: string
+  game_no: number
+  round: number
+  turn_no: number
+  player_id: string
+  pokemon_id: number
+  species: number
+  /** 'part': doesn't fit the category; 'used': already said this round. */
+  why: 'part' | 'used'
+  /** The shared engine's sentence ("Charmander isn't a Fire type"). */
+  reason: string
+  created_at: string
+}
+
+export type PartyTable = 'party_rooms' | 'party_players' | 'party_categories' | 'party_answers' | 'party_misses'
 export type ChangeKind = 'INSERT' | 'UPDATE' | 'DELETE'
 
 export interface PartyState {
@@ -113,6 +133,11 @@ export interface PartyState {
   players: Readonly<Record<string, PlayerRow>>
   categories: Readonly<Record<string, CategoryRow>>
   answers: Readonly<Record<string, AnswerRow>>
+  /**
+   * The newest wrong guess Realtime brought (live only: never read in a snapshot, so a reload shows none), or null. The
+   * game screen flashes it at the turn area for a moment.
+   */
+  lastMiss: MissRow | null
   /**
    * The room row a server reply handed back (the end state of the transaction that wrote it), until Realtime brings
    * the same row. Realtime also sends the in-between versions that transaction wrote (one per UPDATE): those must not
@@ -148,6 +173,7 @@ export const initialPartyState = (roomId: string | null = null): PartyState => (
   players: {},
   categories: {},
   answers: {},
+  lastMiss: null,
   replyRoom: null,
 })
 
@@ -163,6 +189,10 @@ const isCategory = (r: Record<string, unknown>): r is Record<string, unknown> & 
   str(r.room_id) && num(r.game_no) && num(r.deck_no) && Array.isArray(r.parts)
 const isAnswer = (r: Record<string, unknown>): r is Record<string, unknown> & AnswerRow =>
   num(r.id) && str(r.room_id) && num(r.game_no) && num(r.round) && str(r.player_id) && num(r.species)
+
+const isMiss = (r: Record<string, unknown>): r is Record<string, unknown> & MissRow =>
+  num(r.id) && str(r.room_id) && num(r.game_no) && num(r.round) && num(r.turn_no) && str(r.player_id) && num(r.pokemon_id) &&
+  (r.why === 'part' || r.why === 'used') && typeof r.reason === 'string'
 
 const ms = (iso: string | undefined) => (iso ? Date.parse(iso) : NaN)
 
@@ -280,7 +310,8 @@ function reduce(state: PartyState, action: PartyAction): PartyState {
       const room = keep ? state.room : action.room
       // A snapshot is a committed state, never an in-between one: it settles a reply row (unless it is older).
       const replyRoom = keep && state.room === state.replyRoom ? state.replyRoom : null
-      return prune({ roomId: action.roomId, room, players, categories, answers, replyRoom })
+      const lastMiss = state.roomId === action.roomId ? state.lastMiss : null
+      return prune({ roomId: action.roomId, room, players, categories, answers, lastMiss, replyRoom })
     }
     case 'lobby':
       if (state.roomId !== action.roomId) return state
@@ -378,6 +409,14 @@ function applyChange(state: PartyState, { table, event, row }: Extract<PartyActi
       if (!isAnswer(row)) return state
       if (state.room && row.game_no < state.room.game_no) return state
       return { ...state, answers: { ...state.answers, [String(row.id)]: row } }
+    }
+    case 'party_misses': {
+      // Inserts only (the rows go with the room); the newest one wins, an older or repeated one changes nothing.
+      if (del || !isMiss(row)) return state
+      if (state.roomId !== null && row.room_id !== state.roomId) return state
+      if (state.room && row.game_no < state.room.game_no) return state
+      if (state.lastMiss && row.id <= state.lastMiss.id) return state
+      return { ...state, lastMiss: row }
     }
   }
 }
