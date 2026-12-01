@@ -133,7 +133,7 @@ select is((pg_temp.room((select id from r3))).round, 2, 'round 2');
 select is(pg_temp.turn((select id from r3)), (select b from s3), 'b, the next after a (round 1''s starter), starts');
 
 -- A cleared round's pool running out, no failure: still cleared (as before).
-create temp table e8 as select pg_temp.ans((select id from r3), (select c from s3), 9, true) as j;
+create temp table e8 as select pg_temp.ans((select id from r3), (select b from s3), 10, true) as j;
 select is(((select j from e8)->>'result'), 'cleared', 'pool out with no failure: cleared');
 
 -- ------------------------------------------------------------- the sweep ----
