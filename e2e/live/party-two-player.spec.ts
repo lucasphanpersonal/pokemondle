@@ -245,7 +245,8 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
     const short = misfitCheck.ok ? '' : misfitCheck.why === 'used' ? 'already said' : misfitReason.slice(misfit.name.length + 1).replace(/^isn't /, 'not ')
     await expect(pageOf(second).getByTestId('party-miss-reason')).toHaveText(short)
     await expect(page.getByTestId('party-miss')).toHaveCount(0)
-    await expect(pageOf(second).getByTestId('party-answers')).not.toContainText(misfit.name)
+    // (No answers yet this round, so the list is just its "No answers yet." line: the miss isn't in it.)
+    await expect(pageOf(second).locator('section[aria-labelledby=party-answers-title]')).not.toContainText(misfit.name)
     const misses = await rest<{ pokemon_id: number; player_id: string; why: string }[]>(
       `party_misses?room_id=eq.${roomId}&select=pokemon_id,player_id,why`,
     )
