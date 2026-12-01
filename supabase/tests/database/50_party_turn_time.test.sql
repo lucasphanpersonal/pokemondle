@@ -40,12 +40,12 @@ create function pg_temp.start(r uuid, n text) returns jsonb language sql as $$
     from generate_series(1, 6) g)) $$;
 create function pg_temp.room(r uuid) returns public.party_rooms language sql as $$ select * from public.party_rooms where id = r $$;
 create function pg_temp.ans(r uuid, species int) returns jsonb language sql as $$
-  select public.party_apply_answer(r, pg_temp.room(r).turn_player_id, pg_temp.tok(pg_temp.room(r).turn_player_id),
+  select public.party_apply_answer(r, (pg_temp.room(r)).turn_player_id, pg_temp.tok((pg_temp.room(r)).turn_player_id),
                                    species, species) $$;
 
 -- ------------------------------------------------------------------ column ----
 create temp table rt as select pg_temp.mkroom(array['Ash', 'Misty']) as id;
-select is(pg_temp.room((select id from rt)).turn_time, 20::smallint, 'a new room has a 20 s turn time');
+select is((pg_temp.room((select id from rt))).turn_time, 20::smallint, 'a new room has a 20 s turn time');
 select is((select column_default from information_schema.columns
            where table_schema = 'public' and table_name = 'party_rooms' and column_name = 'turn_time'), '20',
   'rooms without a value (made before the migration) get 20');
@@ -58,54 +58,54 @@ select throws_ok(format('update public.party_rooms set turn_time = 0 where id = 
 create temp table st as select pg_temp.set_time((select id from rt), 'Ash', 30) as j;
 select is(((select j from st)->>'ok')::boolean, true, 'the host can set 30 s');
 select is(((select j from st)->'room'->>'turn_time')::int, 30, 'the reply room row carries the new turn time');
-select is(pg_temp.room((select id from rt)).turn_time, 30::smallint, 'turn time stored');
+select is((pg_temp.room((select id from rt))).turn_time, 30::smallint, 'turn time stored');
 
 select is(pg_temp.set_time((select id from rt), 'Ash', v)->>'error', 'bad_settings', format('turn time %s is refused', v))
 from unnest(array[0, -1, 1, 5, 12, 25, 31, 60, 32767]) v;
-select is(pg_temp.room((select id from rt)).turn_time, 30::smallint, 'refused values leave the turn time alone');
+select is((pg_temp.room((select id from rt))).turn_time, 30::smallint, 'refused values leave the turn time alone');
 
 select is(public.party_settings((select id from rt), pg_temp.pid((select id from rt), 'Ash'),
   pg_temp.tok(pg_temp.pid((select id from rt), 'Ash')), 4, 'easy')->>'ok', 'true', 'a call without p_turn_time still works');
-select is(pg_temp.room((select id from rt)).turn_time, 30::smallint, '... and keeps the turn time');
-select is(pg_temp.room((select id from rt)).lives, 4::smallint, '... and still changes the lives');
+select is((pg_temp.room((select id from rt))).turn_time, 30::smallint, '... and keeps the turn time');
+select is((pg_temp.room((select id from rt))).lives, 4::smallint, '... and still changes the lives');
 
 select is(pg_temp.set_time((select id from rt), 'Misty', 10)->>'error', 'not_host', 'a guest cannot set the turn time');
-select is(pg_temp.room((select id from rt)).turn_time, 30::smallint, '... and it stays 30');
+select is((pg_temp.room((select id from rt))).turn_time, 30::smallint, '... and it stays 30');
 
 select is(pg_temp.set_time((select id from rt), 'Ash', t)->>'ok', 'true', format('turn time %s is allowed', t))
 from unnest(array[10, 15, 20, 30]) t;
-select is(pg_temp.room((select id from rt)).turn_time, 30::smallint, 'the last allowed value (30) stands');
+select is((pg_temp.room((select id from rt))).turn_time, 30::smallint, 'the last allowed value (30) stands');
 
 -- --------------------------------------------------------------- deadlines ----
 select is(pg_temp.start((select id from rt), 'Ash')->>'ok', 'true', 'start with 30 s');
 select ok(not exists (select 1 from public.party_categories where room_id = (select id from rt) and seconds <> 30),
   'every dealt category, of every tier, takes the 30 s (old per-tier seconds in the deck are ignored)');
-select is(pg_temp.room((select id from rt)).turn_seconds, 30::smallint, 'the first turn lasts 30 s');
-select is(pg_temp.room((select id from rt)).deadline, now() + interval '30 seconds', 'the first deadline is 30 s away');
+select is((pg_temp.room((select id from rt))).turn_seconds, 30::smallint, 'the first turn lasts 30 s');
+select is((pg_temp.room((select id from rt))).deadline, now() + interval '30 seconds', 'the first deadline is 30 s away');
 select is(pg_temp.set_time((select id from rt), 'Ash', 10)->>'error', 'not_lobby', 'no changing the time mid-game');
 
 select is(pg_temp.ans((select id from rt), 1)->>'result', 'passed', 'first answer passes the turn');
-select is(pg_temp.room((select id from rt)).deadline, now() + interval '30 seconds', 'the next turn (party__next_turn) gets 30 s');
+select is((pg_temp.room((select id from rt))).deadline, now() + interval '30 seconds', 'the next turn (party__next_turn) gets 30 s');
 select is(pg_temp.ans((select id from rt), 2)->>'result', 'cleared', 'second answer clears the lap');
-select is(pg_temp.room((select id from rt)).round, 2, 'round 2 began');
-select is(pg_temp.room((select id from rt)).turn_seconds, 30::smallint, 'round 2 (party__begin_round, a Medium category) is 30 s too');
-select is(pg_temp.room((select id from rt)).deadline, now() + interval '30 seconds', 'round 2 deadline is 30 s away');
+select is((pg_temp.room((select id from rt))).round, 2, 'round 2 began');
+select is((pg_temp.room((select id from rt))).turn_seconds, 30::smallint, 'round 2 (party__begin_round, a Medium category) is 30 s too');
+select is((pg_temp.room((select id from rt))).deadline, now() + interval '30 seconds', 'round 2 deadline is 30 s away');
 
 -- -------------------------------------------------------------- play again ----
 update public.party_rooms set status = 'over', turn_player_id = null where id = (select id from rt);
 select is(public.party_play_again((select id from rt), pg_temp.pid((select id from rt), 'Ash'),
   pg_temp.tok(pg_temp.pid((select id from rt), 'Ash')))->>'ok', 'true', 'play again');
-select is(pg_temp.room((select id from rt)).turn_time, 30::smallint, 'play again keeps the turn time');
+select is((pg_temp.room((select id from rt))).turn_time, 30::smallint, 'play again keeps the turn time');
 select is(pg_temp.start((select id from rt), 'Ash')->>'ok', 'true', 'second game starts');
 select ok(not exists (select 1 from public.party_categories c where c.room_id = (select id from rt)
-  and c.game_no = pg_temp.room((select id from rt)).game_no and c.seconds <> 30), 'the second game is 30 s too');
+  and c.game_no = (pg_temp.room((select id from rt))).game_no and c.seconds <> 30), 'the second game is 30 s too');
 
 -- ----------------------------------------------------------------- default ----
 create temp table ra as select pg_temp.mkroom(array['Brock', 'Dawn']) as id;
 select is(pg_temp.start((select id from ra), 'Brock')->>'ok', 'true', 'start a room left on the default');
 select ok(not exists (select 1 from public.party_categories where room_id = (select id from ra) and seconds <> 20),
   'every tier lasts the default 20 s (nothing gets shorter as the tiers get harder)');
-select is(pg_temp.room((select id from ra)).deadline, now() + interval '20 seconds', 'the first deadline is 20 s away');
+select is((pg_temp.room((select id from ra))).deadline, now() + interval '20 seconds', 'the first deadline is 20 s away');
 select is(public.party__valid_deck_entry('{"parts": [{"kind": "gen", "value": 1}], "tier": "hard", "pool": 9}'), true,
   'a deck entry needs no seconds');
 
