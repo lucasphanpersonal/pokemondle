@@ -24,6 +24,10 @@ interface SearchBarProps {
   pickSound?: boolean
   /** The empty box's prompt (default "Who's that Pokémon?"; Party asks for an answer instead). */
   placeholder?: string
+  /** The pick button's word (default "Guess"; Party says "Queue" while it isn't your turn). */
+  actionLabel?: string
+  /** With focusWhenEnabled: focus again whenever this changes while enabled (Party: each new turn of yours). */
+  focusSignal?: string | null
 }
 
 const MAX_SUGGESTIONS = 8
@@ -33,7 +37,7 @@ const MAX_SUGGESTIONS = 8
  * can be submitted. Keyboard: type, ↑/↓ to move, Enter to guess, Esc to close.
  * Touch: tap a suggestion.
  */
-export function SearchBar({ pokedex, guessedIds, onGuess, disabled, doneText = 'You got it!', doneAction, doneWide, focusWhenEnabled, pickSound = true, placeholder = "Who's that Pokémon?" }: SearchBarProps) {
+export function SearchBar({ pokedex, guessedIds, onGuess, disabled, doneText = 'You got it!', doneAction, doneWide, focusWhenEnabled, pickSound = true, placeholder = "Who's that Pokémon?", actionLabel = 'Guess', focusSignal }: SearchBarProps) {
   const done = disabled && !!doneAction
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -46,7 +50,7 @@ export function SearchBar({ pokedex, guessedIds, onGuess, disabled, doneText = '
 
   useEffect(() => {
     if (focusWhenEnabled && !disabled) inputRef.current?.focus()
-  }, [focusWhenEnabled, disabled])
+  }, [focusWhenEnabled, disabled, focusSignal])
 
   const pool = useMemo(() => {
     const guessed = new Set(guessedIds)
@@ -155,7 +159,7 @@ export function SearchBar({ pokedex, guessedIds, onGuess, disabled, doneText = '
             onClick={() => showList && suggestions[active] && choose(suggestions[active])}
             className="ds-button bevel-red px-3 text-[10px] text-ds-paper disabled:opacity-40"
           >
-            Guess
+            {actionLabel}
           </button>
         )}
       </div>

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { DisplaySettings, FanProjectNote } from '../components/HelpSections'
 import { Modal } from '../components/Modal'
 import { PARTY_CONFIG, PARTY_TIERS } from '../config/partyConfig.ts'
+import { QUEUE_MAX } from './queue.ts'
 
 interface PartyHelpModalProps {
   onClose: () => void
@@ -47,11 +48,16 @@ export function PartyHelpModal({ onClose }: PartyHelpModalProps) {
         </Rule>
         <Rule title="Your turn">
           <p>
-            Players take turns in the order shown at the top. On your turn your timer (Voltorb) runs and your search box opens. Name a
-            Pokémon that fits every part of the category and that nobody has named this round. A good answer passes the
-            turn to the next player.
+            Players take turns in the order shown in the players list. On your turn your timer (Voltorb) runs and the box
+            under the category sends your answer. Name a Pokémon that fits every part of the category and that nobody has
+            named this round. A good answer passes the turn to the next player.
           </p>
           <p className="mt-2">Forms count (Alolan Ninetales is an Ice type), but only one per species each round.</p>
+          <p className="mt-2">
+            While others play, you can queue up to {QUEUE_MAX} answers in the same box (tap one under the box to take it
+            out). When your turn starts, the first one that still fits and hasn't been said is sent for you; any that were
+            said meanwhile or don't fit are skipped. Your queue empties when the category changes.
+          </p>
         </Rule>
         <Rule title="Wrong answers and time">
           <ul className="space-y-2">

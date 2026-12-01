@@ -167,6 +167,8 @@ export interface TimeoutEnd {
   saidIds: number[]
   /** The "Also fit" seed: the same on every screen (room id, game and round), so everyone sees the same three. */
   seed: string
+  /** The round's answers as this browser has them, newest first: the list keeps showing them while the moment plays. */
+  answers: GameAnswer[]
 }
 
 /** Everyone in the lap answered (or the answers ran out) and nobody failed: no life lost, the next category comes up. */
@@ -176,6 +178,10 @@ export interface ClearedEnd {
   round: number
   /** The pool ran out before the lap ended. */
   exhausted: boolean
+  /** The answer that ended the round ("Brock: Charizard" on the banner), or null if it hasn't reached this browser. */
+  last: GameAnswer | null
+  /** The ended round's answers, newest first: the list keeps showing them until the new card slides in. */
+  answers: GameAnswer[]
   /** The cleared round's tier and the new round's: "Now: Hard" shows when they differ. */
   fromTier: TierId | null
   toTier: TierId
@@ -191,6 +197,10 @@ export interface RoundOverEnd {
   round: number
   /** The pool ran out before the lap ended. */
   exhausted: boolean
+  /** The answer that ended the round, or null if it hasn't reached this browser. */
+  last: GameAnswer | null
+  /** The ended round's answers, newest first. */
+  answers: GameAnswer[]
   /** Turns that ran out in the round. */
   fails: number
   fromTier: TierId | null

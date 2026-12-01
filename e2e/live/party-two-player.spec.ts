@@ -103,13 +103,23 @@ async function newPlayer(browser: Browser, phone: boolean): Promise<{ ctx: Brows
 const seatOf = async (page: Page) =>
   page.evaluate(() => JSON.parse(localStorage.getItem('pokemondle:party') ?? 'null') as { room_id: string; player_id: string } | null)
 
-/** Types a name in the turn's search box and presses Enter (an exact name is the top suggestion). */
-async function say(page: Page, pokemon: Pokemon) {
+/**
+ * Types a name in the search box and presses Enter (an exact name is the top suggestion). `action` is the box's button:
+ * "Guess" on your turn, "Queue" on anyone else's (the box queues the answer for your turn instead of sending it).
+ */
+async function pick(page: Page, pokemon: Pokemon, action: 'Guess' | 'Queue') {
   const box = page.getByLabel('Guess a Pokémon')
   await expect(box).toBeEnabled()
+  await expect(page.getByTestId('party-search').getByRole('button', { name: action, exact: true })).toBeVisible()
   await box.fill(pokemon.name)
   await expect(page.getByRole('option').first()).toContainText(pokemon.name)
   await box.press('Enter')
+}
+
+/** Says an answer on this page's turn: waits until the turn is this page's (else the box would queue it). */
+async function say(page: Page, pokemon: Pokemon) {
+  await expect(page.getByTestId('party-turn')).toHaveAttribute('data-mine', 'true', { timeout: 15_000 })
+  await pick(page, pokemon, 'Guess')
 }
 
 /** The three "Also fit" sprite ids on a screen, once they are revealed. */
@@ -166,34 +176,61 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
   psql(`update public.party_categories set seconds = ${SHORT_SECONDS} where room_id = '${roomId}' and game_no = ${started.game_no} and deck_no >= 2`)
   for (const p of [host.page, guest.page]) await expect(p.locator('[data-screen=game]')).toBeVisible()
 
-  // ---- Round 1: a wrong answer costs time only, then each player answers and the lap clears.
-  for (let i = 0; i < 2; i++) {
-    const room = await getRoom(roomId)
-    expect(room.round).toBe(1)
-    const page = pageOf(room.turn_player_id)
-    const category = await categoryOf(room)
-    const used = await usedSpecies(room)
-    if (i === 0) {
-      const wrong = DATASET.find((p) => TYPEABLE.has(p) && !checkAnswer(category, p, used).ok)!
-      const check = checkAnswer(category, wrong, used)
-      await say(page, wrong)
-      await expect(page.getByTestId('party-wrong')).toHaveText(check.ok ? '' : check.reason)
-      // Still this player's turn, with no life lost.
-      expect((await getRoom(roomId)).turn_no).toBe(room.turn_no)
-    }
-    const right = fittingEntries(category, DATASET).find((p) => TYPEABLE.has(p) && !used.has(p.dexNumber))
-    expect(right, 'a typeable answer that fits').toBeDefined()
-    await say(page, right!)
-    if (i === 0) {
-      // Both screens list the answer.
-      await waitRoom(roomId, (r) => r.turn_no > room.turn_no, 'turn passed')
-      for (const p of [host.page, guest.page]) await expect(p.getByTestId('party-answers')).toContainText(right!.name)
-    }
+  // ---- Round 1: a wrong answer costs time only; meanwhile the second player (the guest, when the host starts) queues
+  // two answers during the first player's turn: one that doesn't fit, then a good one. The first player answers, and
+  // when the second player's turn starts their page sends the queued good answer by itself (skipping the other with a
+  // note), which ends the lap: the round is cleared, and both screens name that last answer.
+  const r1 = await getRoom(roomId)
+  expect(r1.round).toBe(1)
+  const first = r1.turn_player_id
+  const second = first === hostSeat.player_id ? guestSeat.player_id : hostSeat.player_id
+  const category1 = await categoryOf(r1)
+  const fits1 = fittingEntries(category1, DATASET).filter((p) => TYPEABLE.has(p))
+  const firstAnswer = fits1[0]
+  const queued = fits1.find((p) => p.dexNumber !== firstAnswer.dexNumber)!
+  const misfit = DATASET.find((p) => TYPEABLE.has(p) && !checkAnswer(category1, p, new Set()).ok)!
+  const misfitCheck = checkAnswer(category1, misfit, new Set())
+  const misfitReason = misfitCheck.ok ? '' : misfitCheck.reason
+  {
+    // Not their turn: the box queues instead of sending.
+    const page = pageOf(second)
+    await expect(page.getByTestId('party-turn')).not.toHaveAttribute('data-mine', 'true')
+    for (const p of [misfit, queued]) await pick(page, p, 'Queue')
+    await expect(page.getByTestId('party-queue').locator('button')).toHaveCount(2)
+    await expect(page.getByTestId('party-queue').locator('button').nth(1)).toHaveAttribute('data-pokemon-id', String(queued.id))
+    // Queuing sends nothing.
+    expect(await usedSpecies(await getRoom(roomId))).toEqual(new Set())
   }
-  await Promise.all(
-    [host.page, guest.page].map((p) => expect(p.locator('[data-testid=party-moment][data-kind=cleared]')).toBeVisible({ timeout: 10_000 })),
+  {
+    const page = pageOf(first)
+    await say(page, misfit)
+    await expect(page.getByTestId('party-wrong')).toHaveText(misfitReason)
+    // Still this player's turn, with no life lost.
+    expect((await getRoom(roomId)).turn_no).toBe(r1.turn_no)
+    await say(page, firstAnswer)
+  }
+  // The second player's turn starts and their page sends the queued good answer on its own, skipping the misfit with a
+  // note: the lap is done and cleared. The round's last answer is not skipped on screen: the cleared banner names it on
+  // both screens, and the answers list still shows the finished round while the banner (about 2 s) plays.
+  await Promise.all([
+    expect(pageOf(second).getByTestId('party-queue-note')).toContainText(`Skipped: ${misfitReason}`, { timeout: 15_000 }),
+    expect(pageOf(first).locator('[data-testid=party-moment][data-kind=cleared]')).toBeVisible({ timeout: 15_000 }),
+    expect(pageOf(second).locator('[data-testid=party-moment][data-kind=cleared]')).toBeVisible({ timeout: 15_000 }),
+    expect(pageOf(first).getByTestId('party-last-answer')).toHaveText(`${nameOf(second)}: ${queued.name}`, { timeout: 15_000 }),
+    expect(pageOf(second).getByTestId('party-last-answer')).toHaveText(`You: ${queued.name}`, { timeout: 15_000 }),
+    expect(pageOf(first).getByTestId('party-answers')).toContainText(queued.name, { timeout: 15_000 }),
+  ])
+  await expect(pageOf(first).getByTestId('party-answers')).toContainText(firstAnswer.name)
+  const round2 = await waitRoom(roomId, (r) => r.round === 2 && r.last_event?.kind === 'cleared', 'round cleared by the queued answer')
+  const said1 = await rest<{ pokemon_id: number; player_id: string }[]>(
+    `party_answers?room_id=eq.${roomId}&game_no=eq.${round2.game_no}&round=eq.1&select=pokemon_id,player_id&order=id`,
   )
-  const round2 = await waitRoom(roomId, (r) => r.round === 2 && r.last_event?.kind === 'cleared', 'round cleared')
+  expect(said1).toEqual([
+    { pokemon_id: firstAnswer.id, player_id: first },
+    { pokemon_id: queued.id, player_id: second },
+  ])
+  // The queue is empty now (and stays so: the category changed).
+  await expect(pageOf(second).getByTestId('party-queue').locator('button')).toHaveCount(0)
   expect(await rest<{ lives: number }[]>(`party_players?room_id=eq.${roomId}&lives=eq.4&select=lives`)).toHaveLength(2)
 
   // ---- Round 2: the player on turn lets the forced short timer run out. They lose a life, but the round goes on: the
@@ -217,15 +254,15 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
   // The next player answers in the same category: the lap is done, with a failure in it, so the round is over (not
   // cleared) and a new category comes up, started by the next player in order (not the one who failed... who is next
   // here anyway with two players).
-  {
-    const category = await categoryOf(midLap)
-    const used = await usedSpecies(midLap)
-    const right = fittingEntries(category, DATASET).find((p) => TYPEABLE.has(p) && !used.has(p.dexNumber))!
-    await say(pageOf(p2), right)
-  }
-  await Promise.all(
-    [host.page, guest.page].map((p) => expect(p.locator('[data-testid=party-moment][data-kind=round_over]')).toBeVisible({ timeout: 10_000 })),
-  )
+  const used2 = await usedSpecies(midLap)
+  const right2 = fittingEntries(await categoryOf(midLap), DATASET).find((p) => TYPEABLE.has(p) && !used2.has(p.dexNumber))!
+  await say(pageOf(p2), right2)
+  // The answer that ended the round shows on the other screen too (it used to be skipped for the next category).
+  await Promise.all([
+    ...[host.page, guest.page].map((p) => expect(p.locator('[data-testid=party-moment][data-kind=round_over]')).toBeVisible({ timeout: 10_000 })),
+    expect(pageOf(p1).getByTestId('party-last-answer')).toHaveText(`${nameOf(p2)}: ${right2.name}`, { timeout: 10_000 }),
+    expect(pageOf(p1).getByTestId('party-answers')).toContainText(right2.name, { timeout: 10_000 }),
+  ])
   await expect(host.page.locator('[data-testid=party-moment][data-kind=round_over]')).toContainText('Round over!')
   const round3 = await waitRoom(roomId, (r) => r.round === 3 && r.last_event?.kind === 'round_over', 'round 2 over')
   expect(round3.category_no).not.toBe(round2.category_no)
@@ -259,7 +296,7 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
   const expected = alsoFit(category3, DATASET, saidSpecies, `${roomId}|${round3.game_no}|3`, 3).map((p) => p.id)
   expect(hostFits).toEqual(expected)
   expect(hostFits.every((id) => BY_ID.has(id))).toBe(true)
-  // The time's up panel never covers the player rail (desktop and phone), nor the turn box below it. Read in one go, while
+  // The time's up panel never covers the player rail (desktop and phone), nor the turn box and search box below it. Read in one go, while
   // the panel is still up (it goes after about 2.5 s; if it's already gone there is nothing to check).
   for (const p of [host.page, guest.page]) {
     const boxes = await p.evaluate(() => {
@@ -267,11 +304,11 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
       const panel = box('[data-testid=party-moment][data-kind=timeout]')
       const rail = box('section[aria-label=Players]')
       const turn = box('[data-testid=party-turn]')
-      return panel && rail && turn ? { panelTop: panel.top, panelBottom: panel.bottom, railBottom: rail.bottom, turnTop: turn.top } : null
+      return panel && rail && turn ? { panelTop: panel.top, panelBottom: panel.bottom, railTop: rail.top, railBottom: rail.bottom, turnTop: turn.top } : null
     })
     if (!boxes) continue
-    expect(boxes.panelTop, 'panel below the rail').toBeGreaterThanOrEqual(boxes.railBottom)
-    expect(boxes.panelBottom, 'panel above the turn box').toBeLessThanOrEqual(boxes.turnTop)
+    expect(boxes.panelBottom <= boxes.railTop || boxes.panelTop >= boxes.railBottom, 'panel clear of the rail').toBe(true)
+    expect(boxes.panelBottom, 'panel above the turn box (and the search box under it)').toBeLessThanOrEqual(boxes.turnTop)
   }
   const round4 = await waitRoom(roomId, (r) => r.round === 4, 'round 4')
   expect(round4.turn_player_id).toBe(p1)
