@@ -208,10 +208,14 @@ interface ClearedPanelProps {
 }
 
 /**
- * The end of a lap. The answer that ended it shows under the headline with its sprite ("Brock: Charizard"), since the
- * room has already moved on to the next category (also when the pool ran out). Round cleared: a fanfare, "Round cleared!" types out between two stars, and the new tier when it
- * changed ("Now: Hard"). Round over (somebody failed in the lap): "Round over!" and "New category!" (or the new tier),
- * no stars and no fanfare.
+ * The end of a lap.
+ * - Round cleared: a fanfare, "Round cleared!" types out between two stars, and the new tier when it changed
+ *   ("Now: Hard").
+ * - Round over (somebody failed in the lap): "Round over!" and "New category!" (or the new tier), no stars and no
+ *   fanfare.
+ * Both show the answer that ended the round under the headline, with its sprite ("Brock: Charizard", "You: …" on the
+ * answerer's screen), at once rather than typed: the room has already moved on to the next category. The same when the
+ * pool ran out.
  */
 export function ClearedPanel({ end, startedAt, endsAt, meId, reduceMotion, onDone, className = '' }: ClearedPanelProps) {
   const cleared = end.kind === 'cleared'
