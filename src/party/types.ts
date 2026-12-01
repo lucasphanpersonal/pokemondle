@@ -115,7 +115,7 @@ export interface GameView {
   turnNo: number
   /** party_rooms.deadline in local epoch ms (the Date.now() scale), or null when no turn is running. */
   deadlineAt: number | null
-  /** party_rooms.turn_seconds: the whole length of this turn, so the fuse burns from full down to nothing. */
+  /** party_rooms.turn_seconds: the whole length of this turn, so the time bar empties from full to nothing. */
   seconds: number
   /** party_rooms.lives: the lives everyone started with, so the rail draws the lost ones as empty. */
   startLives: number
