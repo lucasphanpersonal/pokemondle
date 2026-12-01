@@ -64,8 +64,19 @@ a wrong one, a pop when time runs out and a fanfare for a cleared round. Reduced
 A turn that runs out costs a life but does **not** end the round: the next player gets a fresh turn in the same
 category, and a round ends only when everyone who was in it at the start has had their turn (answered or ran out; a
 player who goes out or leaves mid-lap is skipped). A lap with no failure is cleared; a lap with one is over. Either way
-the next player in order starts the next category, and every completed lap moves one step along the dealt deck (so the
-tiers keep rising whether or not someone failed).
+the next round starts with the next living player in seat order after the **previous round's starter** (stored in
+`party_rooms.round_starter`; players who are out, gone or unseated are skipped), whatever happened in the lap, so the first
+pick (the only turn with the whole category's answers still open) rotates round the table. A new game after Play again is
+started by the player who joined after the previous game's first starter. Every completed lap moves one step along the dealt
+deck (so the tiers keep rising whether or not someone failed). Every turn in a round has the same timer (it is the round's
+tier), so rotating the starter evens out who gets the first pick; nothing else favours a seat.
+
+Every round opens with a **3, 2, 1, Go!** lead-in (`party_rooms.starts_at`, shown over the category card from the server's
+clock; the timer, its ticks and the search box start at Go, and the card's category stays readable in the turn box's
+sentence). The server sets `deadline = starts_at + seconds`, refuses an answer that arrives before Go (`not_yet`, 300 ms
+grace), and adds the end-of-round moment's time (2.5 s after a time's up, 1.5 s after a cleared or over round) so the
+count isn't hidden behind it. Mid-lap turns have no lead-in. Reduced motion: the same digits without the pop. Try it with
+`/party/?mock=game&countdown=1`.
 
 Time's up and the **end of a round** play over the category card on every screen in the room, driven by the server's
 `party_rooms.last_event` (so everyone sees them, not only the player whose time ran out), and once each however

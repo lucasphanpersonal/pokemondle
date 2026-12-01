@@ -31,6 +31,8 @@
  * the last turn ran out) if somebody did. Either way the next category comes from the next round's tier, and the last
  * player with lives wins (the game over screen).
  *
+ *   &countdown=1          the round starts with the 3, 2, 1, Go! lead-in (also on each new round, after its moment)
+ *
  * The moments, 300 ms after the screen opens (they work with &freeze=1):
  *   &moment=timeout       the player whose turn it is runs out of time mid-lap and loses a life; play goes on in the
  *                         same category with the next player (no "Also fit"; &answers defaults to 0)
@@ -49,7 +51,7 @@ import { PARTY_CONFIG, tierForRound, type TierId } from '../config/partyConfig.t
 import { unusedEntries } from '../lib/party/categories.ts'
 import type { Category } from '../lib/party/types.ts'
 import { POKEDEX, POKEDEX_BY_ID } from '../lib/pokedex.ts'
-import { checkLocally, isLastTurnOfLap, speciesLeftFor, usedSpecies } from './game.ts'
+import { checkLocally, isLastTurnOfLap, nextRoundStarter, speciesLeftFor, usedSpecies } from './game.ts'
 import { alsoFitSeed, roundEndKey, timeoutKey } from './moments.ts'
 import type { PartyRoute } from './route.ts'
 import type {
@@ -114,7 +116,7 @@ const categoryForRound = (round: number): Category => {
 const turnSecondsFor = (q: URLSearchParams, tierSeconds: number): number => Number(q.get('seconds') ?? tierSeconds)
 
 /** The mock's game: the view, plus who has had their turn this round and how many turns ran out (the room row's). */
-type MockGame = GameView & { lapTurns: string[]; lapFails: number }
+type MockGame = GameView & { lapTurns: string[]; lapFails: number; roundStarter: string | null }
 
 const withLap = (g: MockGame): MockGame => ({ ...g, lastTurnOfLap: isLastTurnOfLap(g.players, g.turnPlayerId, g.lapTurns) })
 
@@ -143,6 +145,7 @@ function gameFor(lobby: LobbyView, q: URLSearchParams): MockGame {
     return { id: `a${i}`, pokemonId: p.id, playerId: by.id, nickname: by.nickname }
   })
   const turnSecs = turnSecondsFor(q, tier.seconds)
+  const lead = q.get('countdown') === '1' ? LEAD_MS : 0
   const secs = Number(q.get('secs') ?? turnSecs)
   return withLap({
     code: lobby.code,
@@ -154,16 +157,23 @@ function gameFor(lobby: LobbyView, q: URLSearchParams): MockGame {
     meId: lobby.meId,
     turnPlayerId: players[turnAt].id,
     turnNo: 1,
-    deadlineAt: Date.now() + secs * 1000,
+    deadlineAt: Date.now() + lead + secs * 1000,
+    startsAt: lead > 0 ? Date.now() + lead : null,
     seconds: turnSecs,
     startLives: lobby.settings.lives,
     answers,
     roundEnd: null,
     lapTurns: answers.map((a) => a.playerId),
+    // Whoever started this lap: the player who answered first (answers go back from the one on turn), or the one on turn.
+    roundStarter: players[(((turnAt - answers.length) % players.length) + players.length) % players.length].id,
     // &moment=roundover: somebody already ran out of time earlier in this lap.
     lapFails: moment === 'roundover' ? 1 : 0,
   })
 }
+
+/** The mock's lead-in (&countdown=1): the server's 3 s, plus the round-end moment's time on later rounds. */
+const LEAD_MS = 3000
+const MOMENT_PAUSE_MS = 1500
 
 /** The next player still in, after `id`. */
 function nextLiving(game: Pick<GameView, 'players'>, id: string | null): string | null {
@@ -175,8 +185,14 @@ function nextLiving(game: Pick<GameView, 'players'>, id: string | null): string 
   return null
 }
 
-/** A new round starting with `starter`: the next category, from the new round's tier, and a new lap. */
-function nextRound(game: MockGame, starter: string | null): MockGame {
+/**
+ * A new round: the next category, from the new round's tier, and a new lap. It starts with the next living player after
+ * the PREVIOUS ROUND'S starter (party_rooms.round_starter), whatever happened in the lap, so the first pick rotates.
+ */
+function nextRound(game: MockGame): MockGame {
+  const starter = nextRoundStarter(game.players, game.roundStarter)
+  // With &countdown=1 a new round has its lead-in too (the round-end moment first, as on the server).
+  const lead = new URLSearchParams(location.search).get('countdown') === '1' ? LEAD_MS + MOMENT_PAUSE_MS : 0
   const round = game.round + 1
   const tier = tierForRound(round)
   const category = categoryForRound(round)
@@ -188,9 +204,11 @@ function nextRound(game: MockGame, starter: string | null): MockGame {
     answers: [],
     left: speciesLeftFor(category, [], POKEDEX, POKEDEX_BY_ID),
     turnPlayerId: starter,
+    roundStarter: starter,
     turnNo: game.turnNo + 1,
     seconds: turnSecondsFor(new URLSearchParams(location.search), tier.seconds),
-    deadlineAt: Date.now() + turnSecondsFor(new URLSearchParams(location.search), tier.seconds) * 1000,
+    deadlineAt: Date.now() + lead + turnSecondsFor(new URLSearchParams(location.search), tier.seconds) * 1000,
+    startsAt: lead > 0 ? Date.now() + lead : null,
     lapTurns: [],
     lapFails: 0,
   })
@@ -198,10 +216,10 @@ function nextRound(game: MockGame, starter: string | null): MockGame {
 
 /**
  * The lap ended with `by`'s answer (or the pool ran out): cleared when nobody ran out of time in it, else over. Either
- * way the next player starts the next category.
+ * way the next category starts with the player after the previous round's starter.
  */
-function endLap(game: MockGame, by: string, exhausted: boolean): MockGame {
-  const next = nextRound(game, nextLiving(game, by))
+function endLap(game: MockGame, exhausted: boolean): MockGame {
+  const next = nextRound(game)
   const key = roundEndKey(1, game.round)
   const fromTier = game.tier
   return {
@@ -226,7 +244,7 @@ function passTurn(game: MockGame, by: string, pokemonId: number, n: number): Moc
   const left = speciesLeftFor(game.category, answers, POKEDEX, POKEDEX_BY_ID)
   const played = { ...game, answers, lapTurns: [...game.lapTurns, by] }
   const lap = lapDone(played)
-  if (lap || left === 0) return endLap(played, by, !lap)
+  if (lap || left === 0) return endLap(played, !lap)
   return withLap({
     ...played,
     left,
@@ -263,7 +281,7 @@ function timeOut(game: MockGame): { game: MockGame; end: TimeoutEnd; over: boole
     seed: alsoFitSeed('mock', 1, game.round),
   }
   const next = roundOver
-    ? nextRound(played, nextLiving(played, turn))
+    ? nextRound(played)
     : withLap({ ...played, turnPlayerId: nextLiving(played, turn), turnNo: game.turnNo + 1, deadlineAt: Date.now() + game.seconds * 1000 })
   return { game: { ...next, roundEnd: end }, end, over }
 }
@@ -389,7 +407,7 @@ export function useMockParty(route: PartyRoute): PartyController & { inGame: boo
         const by = g.turnPlayerId ?? g.meId
         const pick = unusedEntries(g.category, POKEDEX, usedSpecies(g.answers, POKEDEX_BY_ID))[0]
         const answered = pick ? { ...g, answers: [{ id: 'mx', pokemonId: pick.id, playerId: by, nickname: '' }, ...g.answers] } : g
-        return endLap(answered, by, false)
+        return endLap(answered, false)
       })
     if (q.get('early') === '1' && (kind === 'timeout' || kind === 'out' || kind === 'lap')) {
       // The turn's deadline lands at 300 ms; the "server" answers 250 ms after it.

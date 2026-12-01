@@ -49,7 +49,8 @@ export function PartyHelpModal({ onClose }: PartyHelpModalProps) {
           <p>
             Players take turns in the order shown at the top. On your turn your timer (Voltorb) runs and your search box opens. Name a
             Pokémon that fits every part of the category and that nobody has named this round. A good answer passes the
-            turn to the next player.
+            turn to the next player. Every round opens with a 3, 2, 1, Go! countdown, so the first player gets the same time as
+            everyone else: the timer and the search box start at Go.
           </p>
           <p className="mt-2">Forms count (Alolan Ninetales is an Ice type), but only one per species each round.</p>
         </Rule>
@@ -65,8 +66,9 @@ export function PartyHelpModal({ onClose }: PartyHelpModalProps) {
         <Rule title="The end of a round">
           <p>
             A round goes once all the way around: it ends when everyone has had their turn. If nobody ran out of time, the
-            round is cleared. Either way the next player starts a new category, and the categories get harder as the game
-            goes on ({TIER_NAMES}).
+            round is cleared. Either way the next round starts with the next player in the order after whoever started
+            this one, so the first pick moves round the table, and the categories get harder as the game goes on (
+            {TIER_NAMES}).
           </p>
         </Rule>
         <Rule title="Winning">

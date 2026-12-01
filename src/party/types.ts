@@ -115,6 +115,11 @@ export interface GameView {
   turnNo: number
   /** party_rooms.deadline in local epoch ms (the Date.now() scale), or null when no turn is running. */
   deadlineAt: number | null
+  /**
+   * party_rooms.starts_at in local epoch ms: the end of the lead-in ("3, 2, 1, Go!"). The turn's timer starts here and
+   * the box opens here. Null or in the past = no lead-in (a mid-lap turn, or an older room).
+   */
+  startsAt?: number | null
   /** party_rooms.turn_seconds: the whole length of this turn, so the time bar empties from full to nothing. */
   seconds: number
   /** party_rooms.lives: the lives everyone started with, so the rail draws the lost ones as empty. */

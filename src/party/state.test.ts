@@ -4,6 +4,7 @@ import {
   initialPartyState,
   partyReducer,
   secondsLeft,
+  startsAtLocalMs,
   selectAnswersThisRound,
   selectCurrentCategory,
   selectIsHost,
@@ -298,6 +299,16 @@ describe('selectors', () => {
     expect(deadlineLocalMs(r, -500)).toBe(server + 500)
     expect(deadlineLocalMs(room(), 0)).toBeNull()
     expect(deadlineLocalMs(null, 0)).toBeNull()
+  })
+
+  it('turns starts_at (the end of the lead-in) into this browser\'s clock like the deadline', () => {
+    const r = { ...playingRoom(), starts_at: '2026-11-27T10:00:03.000Z' }
+    const server = Date.parse('2026-11-27T10:00:03.000Z')
+    expect(startsAtLocalMs(r, 2000)).toBe(server - 2000)
+    expect(startsAtLocalMs({ ...r, starts_at: null }, 0)).toBeNull()
+    expect(startsAtLocalMs(playingRoom(), 0)).toBeNull()
+    expect(startsAtLocalMs({ ...r, status: 'lobby' }, 0)).toBeNull()
+    expect(startsAtLocalMs(null, 0)).toBeNull()
   })
 
   it('counts whole seconds left, never below zero', () => {
