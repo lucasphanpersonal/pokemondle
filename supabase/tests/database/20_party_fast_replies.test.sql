@@ -89,7 +89,8 @@ select ok(has_function_privilege('service_role', 'public.party_answer_context(uu
 select ok(not has_function_privilege('anon', 'public.party_answer_context(uuid)', 'execute'), 'anon cannot call party_answer_context');
 select ok(not has_function_privilege('authenticated', 'public.party_answer_context(uuid)', 'execute'),
   'authenticated cannot call party_answer_context');
-select ok(not has_function_privilege('anon', 'public.party_settings(uuid, uuid, text, int, text)', 'execute'),
+-- party_settings gained p_turn_time (migration 20261201190000_party_turn_time.sql).
+select ok(not has_function_privilege('anon', 'public.party_settings(uuid, uuid, text, int, text, int)', 'execute'),
   'anon still cannot call party_settings');
 select ok(has_function_privilege('service_role', 'public.party_apply_answer(uuid, uuid, text, int, int, boolean)', 'execute'),
   'service_role can still call party_apply_answer');

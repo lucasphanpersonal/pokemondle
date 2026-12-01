@@ -21,10 +21,11 @@
  *   &out=1                the player after the one whose turn it is is out (0 lives)
  *   &answers=4            answers already said this round (default 2)
  *   &round=5              the round number (the tier follows it)
- *   &secs=9               seconds left on the first turn (default the tier's full time)
+ *   &secs=9               seconds left on the first turn (default the full turn time)
  *   &lives=3              everyone's starting lives
+ *   &time=30              the host's turn time: 10, 15, 20 (default) or 30 seconds for every turn
  *   &think=3000           how long the other players take to answer, in ms
- *   &seconds=6            every turn lasts this long (default the tier's time)
+ *   &seconds=6            every turn lasts this long (overrides &time)
  *   &freeze=1             nobody answers and no turn runs out on its own (for screenshots)
  * Other players answer after 3 s; a turn that runs out costs a life (time's up) and the turn passes on in the same
  * category; the round ends once everyone in the lap has had a turn: cleared if nobody failed, over (with "Also fit" when
@@ -85,7 +86,7 @@ function roomFor(code: string, me: LobbyPlayer, count: number, meIsHost: boolean
     players,
     meId: me.id,
     hostId: players[0].id,
-    settings: { lives: Number(q.get('lives') ?? PARTY_CONFIG.livesDefault), startTier: 'easy' },
+    settings: { lives: Number(q.get('lives') ?? PARTY_CONFIG.livesDefault), startTier: 'easy', turnTime: Number(q.get('time') ?? PARTY_CONFIG.turnTimeDefault) },
   }
 }
 
@@ -110,7 +111,7 @@ const categoryForRound = (round: number): Category => {
   return list[round % list.length]
 }
 
-/** Every turn's length: &seconds=N, or the tier's. */
+/** Every turn's length: &seconds=N, or the host's turn time. */
 const turnSecondsFor = (q: URLSearchParams, tierSeconds: number): number => Number(q.get('seconds') ?? tierSeconds)
 
 /** The mock's game: the view, plus who has had their turn this round and how many turns ran out (the room row's). */
@@ -142,7 +143,8 @@ function gameFor(lobby: LobbyView, q: URLSearchParams): MockGame {
     const by = players[(((turnAt - 1 - i) % players.length) + players.length) % players.length]
     return { id: `a${i}`, pokemonId: p.id, playerId: by.id, nickname: by.nickname }
   })
-  const turnSecs = turnSecondsFor(q, tier.seconds)
+  const turnTime = lobby.settings.turnTime
+  const turnSecs = turnSecondsFor(q, turnTime)
   const secs = Number(q.get('secs') ?? turnSecs)
   return withLap({
     code: lobby.code,
@@ -156,6 +158,7 @@ function gameFor(lobby: LobbyView, q: URLSearchParams): MockGame {
     turnNo: 1,
     deadlineAt: Date.now() + secs * 1000,
     seconds: turnSecs,
+    turnTime,
     startLives: lobby.settings.lives,
     answers,
     roundEnd: null,
@@ -189,8 +192,8 @@ function nextRound(game: MockGame, starter: string | null): MockGame {
     left: speciesLeftFor(category, [], POKEDEX, POKEDEX_BY_ID),
     turnPlayerId: starter,
     turnNo: game.turnNo + 1,
-    seconds: turnSecondsFor(new URLSearchParams(location.search), tier.seconds),
-    deadlineAt: Date.now() + turnSecondsFor(new URLSearchParams(location.search), tier.seconds) * 1000,
+    seconds: turnSecondsFor(new URLSearchParams(location.search), game.turnTime),
+    deadlineAt: Date.now() + turnSecondsFor(new URLSearchParams(location.search), game.turnTime) * 1000,
     lapTurns: [],
     lapFails: 0,
   })

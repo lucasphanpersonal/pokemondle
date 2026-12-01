@@ -63,5 +63,5 @@ for (const tier of PARTY_TIERS) {
     return `${players} players ${String(n).padStart(6)}`
   })
   const range = `${tier.minPool}-${tier.maxPool === Infinity ? 'up' : tier.maxPool}`
-  console.log(`  ${tier.name.padEnd(7)} pool ${range.padEnd(6)} ${String(tier.seconds).padStart(2)}s   ${cells.join('   ')}`)
+  console.log(`  ${tier.name.padEnd(7)} pool ${range.padEnd(6)}   ${cells.join('   ')}`)
 }

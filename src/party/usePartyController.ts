@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
+import { PARTY_CONFIG } from '../config/partyConfig.ts'
 import { POKEDEX, POKEDEX_BY_ID } from '../lib/pokedex.ts'
 import { friendlyError } from './api.ts'
 import { isLastTurnOfLap, speciesLeftFor } from './game.ts'
@@ -37,7 +38,7 @@ export function toLobbyView(
   }
 }
 
-const settingsView = (s: SettingsDraft): PartySettings => ({ lives: s.lives, startTier: s.start_tier })
+const settingsView = (s: SettingsDraft): PartySettings => ({ lives: s.lives, startTier: s.start_tier, turnTime: s.turn_time })
 
 /**
  * Maps the room rows to what the game screen shows, or null when no game is running (or its category hasn't arrived).
@@ -82,6 +83,7 @@ export function toGameView(
     turnNo: room.turn_no,
     deadlineAt,
     seconds: room.turn_seconds ?? category.seconds,
+    turnTime: room.turn_time ?? PARTY_CONFIG.turnTimeDefault,
     startLives: room.lives,
     answers: said,
     lastTurnOfLap,
@@ -193,7 +195,7 @@ export function usePartyController(routeCode: string | null): PartyScreenControl
     changeSettings: (s: PartySettings) => {
       if (unavailable) return setActionError(UNAVAILABLE_TEXT)
       setActionError(undefined)
-      void party.settings(s.lives, s.startTier).then((res) => {
+      void party.settings(s.lives, s.startTier, s.turnTime).then((res) => {
         if (!res.ok) setActionError(friendlyError(res.error))
       })
     },

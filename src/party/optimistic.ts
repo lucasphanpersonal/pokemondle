@@ -1,4 +1,4 @@
-import type { TierId } from '../config/partyConfig.ts'
+import { PARTY_CONFIG, type TierId } from '../config/partyConfig.ts'
 import type { RoomRow } from './state.ts'
 
 /**
@@ -12,16 +12,24 @@ import type { RoomRow } from './state.ts'
 export interface SettingsDraft {
   lives: number
   start_tier: TierId
+  /** Seconds every turn lasts (party_rooms.turn_time). */
+  turn_time: number
 }
+
+type SettingsRow = Pick<RoomRow, 'lives' | 'start_tier' | 'turn_time'>
 
 /** What the lobby shows: the draft while there is one, otherwise the room's own settings. */
-export function shownSettings(room: Pick<RoomRow, 'lives' | 'start_tier'>, draft: SettingsDraft | null): SettingsDraft {
-  return draft ?? { lives: room.lives, start_tier: room.start_tier }
+export function shownSettings(room: SettingsRow, draft: SettingsDraft | null): SettingsDraft {
+  return draft ?? { lives: room.lives, start_tier: room.start_tier, turn_time: room.turn_time ?? PARTY_CONFIG.turnTimeDefault }
 }
 
+/** Two settings are the same choice. */
+export const sameSettings = (a: SettingsDraft, b: SettingsDraft): boolean =>
+  a.lives === b.lives && a.start_tier === b.start_tier && a.turn_time === b.turn_time
+
 /** The room row already shows the draft, so the draft can go. */
-export const draftSettled = (room: Pick<RoomRow, 'lives' | 'start_tier'> | null, draft: SettingsDraft | null): boolean =>
-  !!room && !!draft && room.lives === draft.lives && room.start_tier === draft.start_tier
+export const draftSettled = (room: SettingsRow | null, draft: SettingsDraft | null): boolean =>
+  !!room && !!draft && sameSettings(shownSettings(room, null), draft)
 
 export interface LatestOnly<T, R> {
   /**

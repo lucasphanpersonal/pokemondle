@@ -81,7 +81,7 @@ export interface PartyApi {
   create(p: { nickname: string; lives?: number; start_tier?: TierId }): Promise<ApiResult<JoinedReply>>
   join(p: { code: string; nickname: string }): Promise<ApiResult<JoinedReply>>
   rejoin(p: { player_id: string; token: string }): Promise<ApiResult<RejoinedReply>>
-  settings(a: Auth, p: { lives: number; start_tier: TierId }): Promise<ApiResult<SettingsReply>>
+  settings(a: Auth, p: { lives: number; start_tier: TierId; turn_time: number }): Promise<ApiResult<SettingsReply>>
   start(a: Auth): Promise<ApiResult<{ game_no: number; players: number }>>
   answer(a: Auth, pokemonId: number): Promise<ApiResult<AnswerReply>>
   remove(a: Auth, targetId: string): Promise<ApiResult<object>>

@@ -217,7 +217,14 @@ export function GameScreen({ view, onAnswer, onLeave, onTimeUp, busy, error, hea
             onAnimationEnd={() => setSlidRound(view.round)}
             data-moment={moment ? moment.kind : undefined}
           >
-            <CategoryCard category={view.category} tier={view.tier} round={view.round} left={view.left} headingRef={headingRef} />
+            <CategoryCard
+              category={view.category}
+              tier={view.tier}
+              round={view.round}
+              left={view.left}
+              turnTime={view.turnTime}
+              headingRef={headingRef}
+            />
           </div>
           {moment?.kind === 'timeout' && (moment.end === null || moment.end.kind === 'timeout') && (
             <TimeUpPanel

@@ -13,7 +13,7 @@ import {
 import { asRpcClient, fetchDeck, fetchLobby, fetchSnapshot, loadClient, subscribeToRoom, type Subscription } from './client.ts'
 import { ServerClock } from './clock.ts'
 import { createResync, type Resync } from './resync.ts'
-import { draftSettled, latestOnly, type SettingsDraft } from './optimistic.ts'
+import { draftSettled, latestOnly, sameSettings, type SettingsDraft } from './optimistic.ts'
 import { clearSession, decideRejoin, readSession, writeSession, type PartySession } from './session.ts'
 import {
   deadlineLocalMs,
@@ -392,13 +392,13 @@ export function useParty(routeCode: string | null) {
 
   // Lobby settings: shown at once as a draft; one request at a time, always with the latest tap.
   const [settingsQueue] = useState(() =>
-    latestOnly<SettingsDraft, ApiResult<SettingsReply>>((x, y) => x.lives === y.lives && x.start_tier === y.start_tier),
+    latestOnly<SettingsDraft, ApiResult<SettingsReply>>(sameSettings),
   )
   const settings = useCallback(
-    async (lives: number, startTier: TierId): Promise<ApiResult<SettingsReply>> => {
+    async (lives: number, startTier: TierId, turnTime: number): Promise<ApiResult<SettingsReply>> => {
+      const draft: SettingsDraft = { lives, start_tier: startTier, turn_time: turnTime }
       const forRoom = sessionRef.current?.room_id
-      if (!forRoom) return authed((a, s) => a.settings(s, { lives, start_tier: startTier }))
-      const draft: SettingsDraft = { lives, start_tier: startTier }
+      if (!forRoom) return authed((a, s) => a.settings(s, draft))
       setSettingsDraft({ roomId: forRoom, draft, sending: true })
       const res = await settingsQueue.push(draft, (d) => authed((a, s) => a.settings(s, d)))
       const mine = (d: typeof settingsDraft) => d?.roomId === forRoom && d.draft === draft

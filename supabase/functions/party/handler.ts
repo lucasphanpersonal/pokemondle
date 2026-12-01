@@ -145,6 +145,12 @@ function parseTier(v: unknown): Parsed<string> {
   return typeof v === 'string' && TIER_IDS.includes(v) ? { ok: true, value: v } : bad('bad_settings')
 }
 
+/** Turn time: one of PARTY_CONFIG.turnTimes (seconds). Left out = keep the room's (null). */
+export function parseTurnTime(v: unknown): Parsed<number | null> {
+  if (v === undefined) return { ok: true, value: null }
+  return typeof v === 'number' && PARTY_CONFIG.turnTimes.includes(v) ? { ok: true, value: v } : bad('bad_settings')
+}
+
 /** Reads several fields at once and reports the first failure. */
 function collect<T extends Fields>(body: Fields, spec: { [K in keyof T]: (v: unknown) => Parsed<T[K]> }): Parsed<T> {
   const out: Partial<T> = {}
@@ -240,11 +246,10 @@ export async function handleParty(req: PartyRequest, deps: PartyDeps): Promise<P
         return finish(await deps.rpc('party_rejoin', { p_player_id: f.value.player_id, p_token: f.value.token }))
       }
       case 'settings': {
-        const f = collect<{ room_id: string; player_id: string; token: string; lives: number; start_tier: string }>(body, {
-          ...playerAuth,
-          lives: parseLives,
-          start_tier: parseTier,
-        })
+        const f = collect<{ room_id: string; player_id: string; token: string; lives: number; start_tier: string; turn_time: number | null }>(
+          body,
+          { ...playerAuth, lives: parseLives, start_tier: parseTier, turn_time: parseTurnTime },
+        )
         if (!f.ok) return fail(f.error)
         const v = f.value
         return finish(
@@ -254,6 +259,8 @@ export async function handleParty(req: PartyRequest, deps: PartyDeps): Promise<P
             p_token: v.token,
             p_lives: v.lives,
             p_start_tier: v.start_tier,
+            // Left out when the request had none, so SQL keeps the room's turn time.
+            ...(v.turn_time === null ? {} : { p_turn_time: v.turn_time }),
           }),
         )
       }
@@ -270,11 +277,11 @@ export async function handleParty(req: PartyRequest, deps: PartyDeps): Promise<P
         if (!room) return fail('no_room')
         const present = Math.min(PARTY_CONFIG.maxPlayers, Math.max(PARTY_CONFIG.minPlayers, count))
         const tier = TIER_IDS.includes(room.start_tier) ? (room.start_tier as (typeof PARTY_TIERS)[number]['id']) : 'easy'
+        // No seconds per entry: every turn lasts the room's turn_time, which SQL fills in (party_categories.seconds).
         const deck = dealDeck(deps.randomSeed(), present, deps.dataset, { startTier: tier }).map((e) => ({
           parts: e.category,
           tier: e.tier,
           pool: e.pool,
-          seconds: PARTY_TIERS.find((t) => t.id === e.tier)?.seconds ?? 20,
         }))
         return finish(await deps.rpc('party_start', { p_room_id: v.room_id, p_player_id: v.player_id, p_token: v.token, p_deck: deck }))
       }

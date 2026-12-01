@@ -49,6 +49,8 @@ export interface RoomRow {
   turn_player_id: string | null
   turn_no: number
   turn_seconds: number | null
+  /** The host's turn time: seconds for every turn (migration 20261201190000; missing before it, read as 20). */
+  turn_time?: number
   turn_started_at: string | null
   /** Postgres timestamp (ISO string) in SERVER time; see deadlineLocalMs. */
   deadline: string | null
@@ -201,7 +203,7 @@ function stable(v: unknown): string {
 }
 
 const ROOM_FIELDS = ['id', 'host_id', 'status', 'lives', 'start_tier', 'game_no', 'round', 'category_no', 'turn_player_id',
-  'turn_no', 'turn_seconds', 'winner_id'] as const
+  'turn_no', 'turn_seconds', 'turn_time', 'winner_id'] as const
 const ROOM_TIMES = ['turn_started_at', 'deadline', 'last_activity'] as const
 
 /** The same version of the room (timestamps compared as instants: a reply and Realtime may format them differently). */

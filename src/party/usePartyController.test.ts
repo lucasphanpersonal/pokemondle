@@ -47,8 +47,13 @@ const answers: AnswerRow[] = [
 describe('toLobbyView', () => {
   const lobbyRoom: RoomRow = { ...room, status: 'lobby', lives: 3, start_tier: 'easy' }
   it("shows the room's settings, or the host's unconfirmed tap over them", () => {
-    expect(toLobbyView('KPZW', lobbyRoom, [], 'a').settings).toEqual({ lives: 3, startTier: 'easy' })
-    expect(toLobbyView('KPZW', lobbyRoom, [], 'a', { lives: 5, start_tier: 'hard' }).settings).toEqual({ lives: 5, startTier: 'hard' })
+    expect(toLobbyView('KPZW', lobbyRoom, [], 'a').settings).toEqual({ lives: 3, startTier: 'easy', turnTime: 20 })
+    expect(toLobbyView('KPZW', { ...lobbyRoom, turn_time: 20 }, [], 'a').settings).toEqual({ lives: 3, startTier: 'easy', turnTime: 20 })
+    expect(toLobbyView('KPZW', lobbyRoom, [], 'a', { lives: 5, start_tier: 'hard', turn_time: 30 }).settings).toEqual({
+      lives: 5,
+      startTier: 'hard',
+      turnTime: 30,
+    })
   })
 })
 
@@ -78,6 +83,13 @@ describe('toGameView', () => {
     expect(at(['a'], 'b', [player('a', 0), player('b', 1), player('c', 2, { gone_at: '2026-12-01T00:00:00Z' })])).toBe(true)
     // A room row from before round_turns: the players who answered this round.
     expect(toGameView('KPZW', { ...room, turn_player_id: 'c' }, players, category, [{ ...answers[0], player_id: 'a' }, { ...answers[1], player_id: 'b' }], 'a', 1)!.lastTurnOfLap).toBe(true)
+  })
+
+  it("carries the host's turn time (20 s when the row has none)", () => {
+    const seated = [player('a', 0), player('b', 1)]
+    expect(toGameView('KPZW', room, seated, category, answers, 'a', 123)!.turnTime).toBe(20)
+    const fixed = toGameView('KPZW', { ...room, turn_time: 30, turn_seconds: 30 }, seated, category, answers, 'a', 123)!
+    expect(fixed).toMatchObject({ turnTime: 30, seconds: 30 })
   })
 
   it('is null outside a running game or before its category arrives', () => {

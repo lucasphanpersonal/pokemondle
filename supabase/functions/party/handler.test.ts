@@ -160,6 +160,26 @@ describe('nickname and code rules', () => {
       args: { p_room_id: ROOM, p_player_id: ME, p_token: TOKEN, p_lives: 5, p_start_tier: 'hard' },
     })
   })
+
+  it('passes an allowed turn time to SQL', async () => {
+    for (const turn_time of [10, 15, 20, 30]) {
+      const f = fake()
+      await run(f, { action: 'settings', ...auth, lives: 3, start_tier: 'easy', turn_time })
+      expect(sqlCalls(f)[0]).toEqual({
+        fn: 'party_settings',
+        args: { p_room_id: ROOM, p_player_id: ME, p_token: TOKEN, p_lives: 3, p_start_tier: 'easy', p_turn_time: turn_time },
+      })
+    }
+  })
+
+  it('refuses any other turn time without calling SQL', async () => {
+    const f = fake()
+    for (const turn_time of [0, -1, 5, 12, 25, 31, 60, 15.5, '30', null, true, [30], { s: 30 }]) {
+      const r = await run(f, { action: 'settings', ...auth, lives: 3, start_tier: 'easy', turn_time })
+      expect(r).toMatchObject({ status: 400, body: { ok: false, error: 'bad_settings' } })
+    }
+    expect(f.calls).toHaveLength(0)
+  })
 })
 
 describe('ids and tokens', () => {
@@ -284,11 +304,11 @@ describe('start', () => {
     const [who, start] = sqlCalls(f)
     expect(who.fn).toBe('party_rejoin')
     expect(start.fn).toBe('party_start')
-    const deck = start.args.p_deck as { parts: unknown[]; tier: string; pool: number; seconds: number }[]
+    const deck = start.args.p_deck as { parts: unknown[]; tier: string; pool: number; seconds?: number }[]
     expect(deck).toHaveLength(60) // PARTY_CONFIG.deckSize; party_start takes 1 to 200
     expect(deck[0].tier).toBe('hard')
-    expect(deck[0].seconds).toBe(14)
-    expect(deck.every((e) => e.parts.length >= 1 && e.pool >= 6 && e.seconds >= 3)).toBe(true)
+    // Turn length is the room's turn_time, set by SQL: the deck carries no seconds.
+    expect(deck.every((e) => e.parts.length >= 1 && e.pool >= 6 && !('seconds' in e))).toBe(true)
     expect(start.args).toMatchObject({ p_room_id: ROOM, p_player_id: ME, p_token: TOKEN })
   })
 
