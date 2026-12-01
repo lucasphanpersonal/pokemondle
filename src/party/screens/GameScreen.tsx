@@ -738,7 +738,7 @@ function MissFlash({ miss, reduceMotion }: { miss: GameMiss; reduceMotion: boole
         <p className="tx-10 leading-5 break-words line-through decoration-2" data-testid="party-miss-name">
           {name}
         </p>
-        <p className="flex items-start gap-1 tx-9 leading-4 text-ds-red-dark" data-testid="party-miss-reason">
+        <p className="flex items-start gap-1.5 tx-9 leading-4 text-ds-red-dark" data-testid="party-miss-reason">
           <ResultMark kind="mismatch" scale={2} className="mt-px shrink-0" />
           <span className="min-w-0 break-words">{short}</span>
         </p>
