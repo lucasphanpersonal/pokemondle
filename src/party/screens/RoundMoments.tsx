@@ -3,7 +3,7 @@ import { SpriteImg } from '../../components/SpriteImg.tsx'
 import { iconSources, POKEDEX, POKEDEX_BY_ID } from '../../lib/pokedex.ts'
 import { ballPaths, STAR_ART, STAR_PALETTE } from '../../lib/pokeballArt.ts'
 import { BURST_FRAMES, BURST_H, BURST_W, burstPaths } from '../burstArt.ts'
-import { alsoFitIds, clearedFrame, clearedText, roundOverText, timeUpFrame, timeUpText, type TimeUpFrame } from '../moments.ts'
+import { alsoFitIds, clearedFrame, clearedText, lastAnswerText, roundOverText, timeUpFrame, timeUpText, type TimeUpFrame } from '../moments.ts'
 import { playParty } from '../sounds.ts'
 import type { ClearedEnd, RoundOverEnd, TimeoutEnd } from '../types.ts'
 import { useNow } from '../useNow.ts'
@@ -203,17 +203,20 @@ interface ClearedPanelProps {
   end: ClearedEnd | RoundOverEnd
   startedAt: number
   endsAt: number
+  /** This browser's player: the round's last answer reads "You: Charizard" for them. */
+  meId: string
   reduceMotion: boolean
   onDone?: () => void
   className?: string
 }
 
 /**
- * The end of a lap. Round cleared: a fanfare, "Round cleared!" types out between two stars, and the new tier when it
+ * The end of a lap. The answer that ended it shows under the headline with its sprite ("Brock: Charizard"), since the
+ * room has already moved on to the next category (also when the pool ran out). Round cleared: a fanfare, "Round cleared!" types out between two stars, and the new tier when it
  * changed ("Now: Hard"). Round over (somebody failed in the lap): "Round over!" and "New category!" (or the new tier),
  * no stars and no fanfare.
  */
-export function ClearedPanel({ end, startedAt, endsAt, reduceMotion, onDone, className = '' }: ClearedPanelProps) {
+export function ClearedPanel({ end, startedAt, endsAt, meId, reduceMotion, onDone, className = '' }: ClearedPanelProps) {
   const cleared = end.kind === 'cleared'
   const { title, detail } = cleared ? clearedText(end) : roundOverText(end)
   const now = useClockUntil(endsAt + 100)
@@ -227,6 +230,9 @@ export function ClearedPanel({ end, startedAt, endsAt, reduceMotion, onDone, cla
     if (finished) onDone?.()
   }, [finished, onDone])
 
+  const last = end.last
+  const lastPokemon = last ? POKEDEX_BY_ID.get(last.pokemonId) : undefined
+  const lastText = last ? lastAnswerText(last, meId, POKEDEX_BY_ID) : null
   return (
     <div
       role="status"
@@ -236,11 +242,26 @@ export function ClearedPanel({ end, startedAt, endsAt, reduceMotion, onDone, cla
     >
       <p className="sr-only">
         {title}
+        {lastText ? ` ${lastText}.` : ''}
         {detail ? ` ${detail}` : ''}
       </p>
       {cleared && <Star />}
-      <div className="flex min-w-0 flex-col gap-1 text-center">
+      <div className="flex min-w-0 flex-col items-center gap-1 text-center">
         <Typed text={title} letters={frame.letters} className="tx-12 leading-6" />
+        {/* The answer that ended the round, shown at once: the room has already moved on to the next category. */}
+        {last && lastText && (
+          <p aria-hidden="true" className="flex min-w-0 items-center justify-center gap-2 tx-10 leading-5" data-testid="party-last-answer" data-pokemon-id={last.pokemonId}>
+            <SpriteImg
+              sources={iconSources(lastPokemon ?? { id: last.pokemonId, dexNumber: last.pokemonId })}
+              crop={24}
+              alt=""
+              width={32}
+              height={32}
+              className="h-8 w-8 shrink-0"
+            />
+            <span className="min-w-0 break-words">{lastText}</span>
+          </p>
+        )}
         {detail && (
           <p aria-hidden="true" className={`tx-10 leading-5 ${frame.detail ? '' : 'invisible'}`} data-testid="party-tier-change">
             {detail}

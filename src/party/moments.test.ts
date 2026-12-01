@@ -45,12 +45,15 @@ const src: RoundEndSource = {
     { deck_no: 4, parts: FIRE_STAGE2, tier: 'medium' },
   ],
   answers: [
-    { round: 3, pokemon_id: 4 },
-    { round: 3, pokemon_id: 37 },
-    { round: 2, pokemon_id: 1 },
+    { id: 11, round: 3, pokemon_id: 4, player_id: 'a' },
+    { id: 12, round: 3, pokemon_id: 37, player_id: 'b' },
+    { id: 9, round: 2, pokemon_id: 1, player_id: 'a' },
   ],
   currentTier: 'medium',
 }
+
+const ASH_4 = { id: '11', pokemonId: 4, playerId: 'a', nickname: 'Ash' }
+const BROCK_37 = { id: '12', pokemonId: 37, playerId: 'b', nickname: 'Brock' }
 
 describe('toRoundEnd', () => {
   it('maps a timeout to time up: who, lives, the failed category and what was said in that round', () => {
@@ -69,6 +72,7 @@ describe('toRoundEnd', () => {
       category: FIRE,
       saidIds: [4, 37],
       seed: 'room-1|2|3',
+      answers: [BROCK_37, ASH_4],
     })
   })
 
@@ -83,8 +87,18 @@ describe('toRoundEnd', () => {
   })
 
   it('maps a round over (the lap ended with somebody failed in it)', () => {
-    const event: RoomEvent = { kind: 'round_over', round: 3, player_id: 'a', deck_no: 3, exhausted: false, fails: 2 }
-    expect(toRoundEnd(event, src)).toEqual({ kind: 'round_over', key: '2|3', round: 3, exhausted: false, fails: 2, fromTier: 'easy', toTier: 'medium' })
+    const event: RoomEvent = { kind: 'round_over', round: 3, player_id: 'b', deck_no: 3, exhausted: false, fails: 2 }
+    expect(toRoundEnd(event, src)).toEqual({
+      kind: 'round_over',
+      key: '2|3',
+      round: 3,
+      exhausted: false,
+      last: BROCK_37,
+      answers: [BROCK_37, ASH_4],
+      fails: 2,
+      fromTier: 'easy',
+      toTier: 'medium',
+    })
   })
 
   it("takes what was said from the server's event when it has the list, so a screen that missed an answer agrees", () => {
@@ -104,9 +118,29 @@ describe('toRoundEnd', () => {
   })
 
   it('maps a cleared round, with the tier it came from and the one now played', () => {
-    const event: RoomEvent = { kind: 'cleared', round: 3, player_id: 'a', deck_no: 3 }
-    expect(toRoundEnd(event, src)).toEqual({ kind: 'cleared', key: '2|3', round: 3, exhausted: false, fromTier: 'easy', toTier: 'medium' })
-    expect(toRoundEnd({ ...event, exhausted: true }, src)).toMatchObject({ exhausted: true })
+    const event: RoomEvent = { kind: 'cleared', round: 3, player_id: 'b', deck_no: 3 }
+    expect(toRoundEnd(event, src)).toEqual({
+      kind: 'cleared',
+      key: '2|3',
+      round: 3,
+      exhausted: false,
+      last: BROCK_37,
+      answers: [BROCK_37, ASH_4],
+      fromTier: 'easy',
+      toTier: 'medium',
+    })
+    expect(toRoundEnd({ ...event, exhausted: true }, src)).toMatchObject({ exhausted: true, last: BROCK_37 })
+  })
+
+  it('names the answer that ended the round (the newest by the player in the event), and keeps the round’s answers', () => {
+    // The round's last answer: the room has moved on to round 4, but the banner and the list still have round 3's.
+    const end = toRoundEnd({ kind: 'cleared', round: 3, player_id: 'a', deck_no: 3 }, src)
+    expect(end).toMatchObject({ last: ASH_4, answers: [BROCK_37, ASH_4] })
+    // The answer row hasn't reached this browser yet: no name for now (the moment takes the fuller copy when it comes).
+    const early = toRoundEnd({ kind: 'cleared', round: 3, player_id: 'b', deck_no: 3 }, { ...src, answers: src.answers.filter((a) => a.id !== 12) })
+    expect(early).toMatchObject({ last: null, answers: [ASH_4] })
+    // The pool ran out: the same.
+    expect(toRoundEnd({ kind: 'round_over', round: 3, player_id: 'b', deck_no: 3, exhausted: true, fails: 1 }, src)).toMatchObject({ exhausted: true, last: BROCK_37 })
   })
 
   it('is null for events that do not end a round', () => {
@@ -197,8 +231,9 @@ describe('momentReducer', () => {
     category: FIRE,
     saidIds: [],
     seed: 's',
+    answers: [],
   })
-  const cleared = (round: number): RoundEnd => ({ kind: 'cleared', key: `1|${round}`, round, exhausted: false, fromTier: 'easy', toTier: 'easy' })
+  const cleared = (round: number): RoundEnd => ({ kind: 'cleared', key: `1|${round}`, round, exhausted: false, last: null, answers: [], fromTier: 'easy', toTier: 'easy' })
 
   it('does not replay the round end that was there when the screen opened', () => {
     const s = initialMoments(timeout(2))
@@ -234,6 +269,19 @@ describe('momentReducer', () => {
     expect(s.moment!.end).toMatchObject({ kind: 'timeout', round: 2 })
   })
 
+  it('fills in the playing moment when the same end comes again with the last answer, without starting over', () => {
+    const bare: RoundEnd = { kind: 'cleared', key: '1|2', round: 2, exhausted: false, last: null, answers: [], fromTier: 'easy', toTier: 'easy' }
+    let s = momentReducer(initialMoments(null), { type: 'event', end: bare, round: 3, now: 100 })
+    const id = s.moment!.id
+    const full: RoundEnd = { ...bare, last: ASH_4, answers: [ASH_4] }
+    s = momentReducer(s, { type: 'event', end: full, round: 3, now: 400 })
+    expect(s.moment).toMatchObject({ id, startedAt: 100, end: { last: ASH_4 } })
+    // An equal copy changes nothing; once the moment is done the key never plays again.
+    expect(momentReducer(s, { type: 'event', end: { ...full }, round: 3, now: 500 })).toBe(s)
+    const done = momentReducer(s, { type: 'done', id })
+    expect(momentReducer(done, { type: 'event', end: full, round: 3, now: 600 }).moment).toBeNull()
+  })
+
   it('replaces an early burst when the round was cleared after all (an answer inside the grace)', () => {
     let s = momentReducer(initialMoments(null), { type: 'early', round: 2, playerId: 'b', now: 1000 })
     s = momentReducer(s, { type: 'event', end: cleared(2), round: 3, now: 1100 })
@@ -247,7 +295,7 @@ describe('momentReducer', () => {
     s = momentReducer(s, { type: 'event', end: timeout(2, 1, 11, 'c'), round: 2, now: 5000 })
     expect(s.moment).toMatchObject({ kind: 'timeout', startedAt: 5000 })
     expect(s.moment!.id).not.toBe(first)
-    const over: RoundEnd = { kind: 'round_over', key: '1|2', round: 2, exhausted: false, fails: 2, fromTier: 'easy', toTier: 'easy' }
+    const over: RoundEnd = { kind: 'round_over', key: '1|2', round: 2, exhausted: false, last: null, answers: [], fails: 2, fromTier: 'easy', toTier: 'easy' }
     s = momentReducer(s, { type: 'event', end: over, round: 3, now: 9000 })
     expect(s.moment).toMatchObject({ kind: 'round_over', startedAt: 9000 })
     expect(momentEndsAt(s.moment!)).toBe(9000 + CLEARED_MS)
