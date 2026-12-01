@@ -17,7 +17,7 @@
  *   &players=8            players in the game, you included (default 3)
  *   &turn=them            whose turn it is first: me (default) or them (the player after you)
  *   &parts=3              the category: 1 (Fire type, default), 2 (Fire, Stage 2), 3 (Water, Gen 1, Stage 1),
- *                         words (Blue, Over 100 kg, Levitate), pair (Bug and Flying, Gen 4) or pure (Pure Fire)
+ *                         words (Blue, Over 100 kg, Levitate), pair (Bug and Flying, Gen 4) or pure (Monotype Fire)
  *   &out=1                the player after the one whose turn it is is out (0 lives)
  *   &answers=4            answers already said this round (default 2)
  *   &round=5              the round number (the tier follows it)
