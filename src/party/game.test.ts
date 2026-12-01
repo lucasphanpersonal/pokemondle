@@ -5,6 +5,7 @@ import { ART_H, ART_W, BODY, FUSE, FUSE_H, fuseGrid, fusePaths } from './fuseArt
 import {
   checkLocally,
   fuseCells,
+  isLastTurnOfLap,
   HURRY_MS,
   livesText,
   nextTick,
@@ -223,5 +224,21 @@ describe('timeUpDue', () => {
       }
     }
     expect(fired).toBe(2)
+  })
+})
+
+describe('isLastTurnOfLap', () => {
+  const ps = [
+    { id: 'a', out: false },
+    { id: 'b', out: false },
+    { id: 'c', out: false },
+  ]
+  it('is true once everyone but the player on turn has had a turn this round', () => {
+    expect(isLastTurnOfLap(ps, 'c', ['a', 'b'])).toBe(true)
+    expect(isLastTurnOfLap(ps, 'b', ['a'])).toBe(false)
+    expect(isLastTurnOfLap(ps, 'a', [])).toBe(false)
+  })
+  it('skips players who are out', () => {
+    expect(isLastTurnOfLap([ps[0], ps[1], { id: 'c', out: true }], 'b', ['a'])).toBe(true)
   })
 })

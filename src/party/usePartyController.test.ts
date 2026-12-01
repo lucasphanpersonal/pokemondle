@@ -66,6 +66,20 @@ describe('toGameView', () => {
     expect(view.left).toBeGreaterThan(0)
   })
 
+  it("knows when the turn is the lap's last: everyone else still in has had theirs (round_turns)", () => {
+    const players = [player('a', 0), player('b', 1), player('c', 2)]
+    const at = (turns: string[] | undefined, turn = 'b', ps = players) =>
+      toGameView('KPZW', { ...room, turn_player_id: turn, round_turns: turns }, ps, category, [], 'a', 123)!.lastTurnOfLap
+    expect(at([])).toBe(false)
+    expect(at(['a'])).toBe(false)
+    expect(at(['a', 'c'])).toBe(true)
+    // An out player doesn't hold the lap up; a player who left isn't seated any more.
+    expect(at(['a'], 'b', [player('a', 0), player('b', 1), player('c', 2, { lives: 0, is_out: true })])).toBe(true)
+    expect(at(['a'], 'b', [player('a', 0), player('b', 1), player('c', 2, { gone_at: '2026-12-01T00:00:00Z' })])).toBe(true)
+    // A room row from before round_turns: the players who answered this round.
+    expect(toGameView('KPZW', { ...room, turn_player_id: 'c' }, players, category, [{ ...answers[0], player_id: 'a' }, { ...answers[1], player_id: 'b' }], 'a', 1)!.lastTurnOfLap).toBe(true)
+  })
+
   it('is null outside a running game or before its category arrives', () => {
     expect(toGameView('KPZW', { ...room, status: 'lobby' }, [], category, [], 'a', null)).toBeNull()
     expect(toGameView('KPZW', room, [], null, [], 'a', null)).toBeNull()

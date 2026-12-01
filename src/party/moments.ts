@@ -3,15 +3,20 @@ import { alsoFit } from '../lib/party/categories.ts'
 import type { Category } from '../lib/party/types.ts'
 import type { Pokemon } from '../types/pokemon.ts'
 import type { RoomEvent } from './state.ts'
-import type { ClearedEnd, GameOverView, ResultPlayer, RoundEnd, TimeoutEnd } from './types.ts'
+import type { ClearedEnd, GameOverView, ResultPlayer, RoundEnd, RoundOverEnd, TimeoutEnd } from './types.ts'
 
 /*
- * Pure helpers for the end of a round (time's up, round cleared) and the game over screen. No React, no DOM.
+ * Pure helpers for time's up, the end of a round (cleared, or over with a failure in it) and the game over screen. No
+ * React, no DOM.
+ *
+ * A turn that runs out costs a life but the round goes on: the next player takes a fresh turn in the same category, and
+ * the round ends once everyone in the lap has had a turn. So a round can have several time's ups (each keyed by its turn
+ * number) and then one end: "Round cleared!" when nobody failed, "Round over!" when somebody did (or, when the lap's last
+ * turn ran out, the time's up itself says the round is over).
  *
  * The moments are driven by party_rooms.last_event, so every screen in the room shows them, not only the player whose
- * time ran out. A moment is keyed by its game and round, so an event that arrives twice (a Realtime update and a
- * snapshot) plays once, and one that arrives after the next round's first answer is simply missed (last_event only holds
- * the latest). The local countdown reaching zero starts the burst early (`early` below); the server's event then fills
+ * time ran out. A moment is keyed by its game, round (and turn), so an event that arrives twice (a Realtime update and a
+ * snapshot) plays once, and one that arrives after the next answer is simply missed (last_event only holds the latest). The local countdown reaching zero starts the burst early (`early` below); the server's event then fills
  * in who lost a life.
  */
 
@@ -20,7 +25,7 @@ import type { ClearedEnd, GameOverView, ResultPlayer, RoundEnd, TimeoutEnd } fro
 
 /** Time's up lasts about 2.5 s from the burst. */
 export const TIMEUP_MS = 2500
-/** Round cleared lasts about 1.5 s. */
+/** Round cleared (and round over) lasts about 1.5 s. */
 export const CLEARED_MS = 1500
 /** The bomb flashes and swells for this long before it bursts. */
 export const FLASH_MS = 300
@@ -42,6 +47,13 @@ export const EARLY_WAIT_MS = 1500
 
 /** The key that names a round's end: one moment per game and round, whatever arrives. */
 export const roundEndKey = (gameNo: number, round: number): string => `${gameNo}|${round}`
+
+/**
+ * The key that names a time's up: one per turn, since a round can have several. An event from before the full-lap rule
+ * has no turn number; its timeout always ended the round, so it takes the round's key.
+ */
+export const timeoutKey = (gameNo: number, round: number, turnNo: number | undefined): string =>
+  typeof turnNo === 'number' ? `${gameNo}|${round}|t${turnNo}` : roundEndKey(gameNo, round)
 
 /** The "Also fit" seed every screen in the room shares: the room, the game and the failed round. */
 export const alsoFitSeed = (roomId: string, gameNo: number, round: number): string => `${roomId}|${gameNo}|${round}`
@@ -71,12 +83,15 @@ export function toRoundEnd(event: RoomEvent | null | undefined, src: RoundEndSou
     const category = categoryOf(event.deck_no)
     return {
       kind: 'timeout',
-      key: roundEndKey(src.gameNo, event.round),
+      key: timeoutKey(src.gameNo, event.round, event.turn_no),
       round: event.round,
       playerId: event.player_id,
       nickname: src.players.find((p) => p.id === event.player_id)?.nickname ?? 'Someone',
       lives: event.lives,
       out: event.out,
+      // Older events lack round_over: every timeout ended the round then.
+      roundOver: event.round_over !== false || event.over === true,
+      gameOver: event.over === true,
       category: category?.parts ?? null,
       // The server's list when the event has one, so every screen excludes the same answers whatever reached it;
       // else the answers this browser received.
@@ -94,15 +109,31 @@ export function toRoundEnd(event: RoomEvent | null | undefined, src: RoundEndSou
       toTier: src.currentTier,
     }
   }
+  if (event.kind === 'round_over') {
+    return {
+      kind: 'round_over',
+      key: roundEndKey(src.gameNo, event.round),
+      round: event.round,
+      exhausted: event.exhausted === true,
+      fails: typeof event.fails === 'number' ? event.fails : 1,
+      fromTier: categoryOf(event.deck_no)?.tier ?? null,
+      toTier: src.currentTier,
+    }
+  }
   return null
 }
 
 /**
- * The dataset ids "Also fit" shows for a failed round: PARTY_CONFIG.alsoFitCount species that fit and nobody said,
- * picked with the round's shared seed so every screen shows the same ones.
+ * The dataset ids "Also fit" shows when a time's up ends the round: PARTY_CONFIG.alsoFitCount species that fit and nobody
+ * said, picked with the round's shared seed so every screen shows the same ones. None mid-lap: the round goes on in the
+ * same category, so showing unsaid answers would hand them to the next player.
  */
-export function alsoFitIds(end: Pick<TimeoutEnd, 'category' | 'saidIds' | 'seed'>, dataset: readonly Pokemon[], byId: ReadonlyMap<number, Pokemon>): number[] {
-  if (!end.category) return []
+export function alsoFitIds(
+  end: Pick<TimeoutEnd, 'category' | 'saidIds' | 'seed' | 'roundOver'>,
+  dataset: readonly Pokemon[],
+  byId: ReadonlyMap<number, Pokemon>,
+): number[] {
+  if (!end.category || !end.roundOver) return []
   const used = new Set<number>()
   for (const id of end.saidIds) {
     const p = byId.get(id)
@@ -114,11 +145,18 @@ export function alsoFitIds(end: Pick<TimeoutEnd, 'category' | 'saidIds' | 'seed'
 // ---------------------------------------------------------------------------------------------------------------
 // Words
 
-/** "Time's up! Brock lost a life." / "Time's up! Brock is out!" (and "You…" for this browser's player). */
-export function timeUpText(end: Pick<TimeoutEnd, 'nickname' | 'out' | 'playerId'>, meId: string): string {
+/**
+ * "Time's up! Brock lost a life." / "Time's up! Brock is out!" (and "You…" for this browser's player), plus "Round over."
+ * when it was the lap's last turn and the game goes on (a new category comes next).
+ */
+export function timeUpText(end: Pick<TimeoutEnd, 'nickname' | 'out' | 'playerId'> & Partial<Pick<TimeoutEnd, 'roundOver' | 'gameOver'>>, meId: string): string {
   const me = end.playerId === meId
-  if (end.out) return me ? "Time's up! You're out!" : `Time's up! ${end.nickname} is out!`
-  return `Time's up! ${me ? 'You' : end.nickname} lost a life.`
+  const base = end.out
+    ? me
+      ? "Time's up! You're out!"
+      : `Time's up! ${end.nickname} is out!`
+    : `Time's up! ${me ? 'You' : end.nickname} lost a life.`
+  return end.roundOver && !end.gameOver ? `${base} Round over.` : base
 }
 
 /** The round cleared banner: its headline, and the new tier's name when it changed ("Now: Hard"). */
@@ -129,13 +167,24 @@ export function clearedText(end: Pick<ClearedEnd, 'exhausted' | 'fromTier' | 'to
   return { title: 'Round cleared!', detail: [ran, tierWords].filter(Boolean).join(' ') || null }
 }
 
+/**
+ * The round over banner (the lap ended with an answer, but somebody ran out of time in it): its headline, and what comes
+ * next. No fanfare: that's for a cleared round.
+ */
+export function roundOverText(end: Pick<RoundOverEnd, 'exhausted' | 'fromTier' | 'toTier'>): { title: string; detail: string } {
+  const changed = end.fromTier !== null && end.fromTier !== end.toTier
+  const tierWords = changed ? `Now: ${PARTY_TIERS.find((t) => t.id === end.toTier)?.name ?? end.toTier}` : 'New category!'
+  const ran = end.exhausted ? 'No answers left!' : null
+  return { title: 'Round over!', detail: [ran, tierWords].filter(Boolean).join(' ') }
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // The moment on screen
 
 /** The moment showing over the category card. `id` stays the same when an early burst is joined by its event. */
 export interface ActiveMoment {
   id: number
-  kind: 'timeout' | 'cleared'
+  kind: RoundEnd['kind']
   /** When the moment began on this screen (the burst, or the banner). */
   startedAt: number
   /** When the server's event arrived; null while an early burst waits for it. */
@@ -188,8 +237,15 @@ export function momentReducer(state: MomentState, action: MomentAction): MomentS
       // Older than the round that just ended: a stale event (the screen missed rounds), skip it.
       if (end.round < action.round - 1) return { ...state, seen }
       const cur = state.moment
-      if (cur && cur.eventAt === null && end.kind === 'timeout' && cur.early?.round === end.round) {
-        // The early burst's own event: keep the burst going and fill in the words.
+      if (
+        cur &&
+        cur.eventAt === null &&
+        end.kind === 'timeout' &&
+        cur.early?.round === end.round &&
+        (cur.early.playerId === null || cur.early.playerId === end.playerId)
+      ) {
+        // The early burst's own event (same round and player: a round can have several time's ups now): keep the burst
+        // going and fill in the words.
         return { ...state, seen, moment: { ...cur, end, eventAt: action.now } }
       }
       const moment: ActiveMoment = { id: state.nextId, kind: end.kind, startedAt: action.now, eventAt: action.now, end, early: null }
@@ -202,7 +258,7 @@ export function momentReducer(state: MomentState, action: MomentAction): MomentS
 
 /** When `m` leaves the screen (local ms). */
 export function momentEndsAt(m: ActiveMoment): number {
-  if (m.kind === 'cleared') return m.startedAt + CLEARED_MS
+  if (m.kind !== 'timeout') return m.startedAt + CLEARED_MS
   if (m.eventAt === null) return m.startedAt + EARLY_WAIT_MS
   return Math.max(m.startedAt + TIMEUP_MS, m.eventAt + TEXT_MIN_MS)
 }

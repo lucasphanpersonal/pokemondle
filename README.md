@@ -60,17 +60,27 @@ a wrong one, a pop when time runs out and a fanfare for a cleared round. Reduced
 `&players=8`, `&turn=them`, `&parts=1|2|3|words|pair|pure`, `&out=1`, `&round=11`, `&secs=4`, `&freeze=1`; see
 `src/party/mock.ts`).
 
-The **end of a round** plays over the category card on every screen in the room, driven by the server's
-`party_rooms.last_event` (so everyone sees it, not only the player whose time ran out), and once per round however
-often or late the event arrives (`moments.ts`, keyed by game and round; an event already there when the screen opens is
-not replayed). **Time's up** (about 2.5 s): the fuse bomb flashes and bursts in a pixel explosion drawn in code
-(`burstGrid` in `fuseArt.ts`) with a pop, "Time's up! Brock lost a life." (or "…is out!", "You…" on their own screen)
-types out, then "Also fit:" shows three species that fit and nobody said, picked by `alsoFit` with a seed every screen
+A turn that runs out costs a life but does **not** end the round: the next player gets a fresh turn in the same
+category, and a round ends only when everyone who was in it at the start has had their turn (answered or ran out; a
+player who goes out or leaves mid-lap is skipped). A lap with no failure is cleared; a lap with one is over. Either way
+the next player in order starts the next category, and every completed lap moves one step along the dealt deck (so the
+tiers keep rising whether or not someone failed).
+
+Time's up and the **end of a round** play over the category card on every screen in the room, driven by the server's
+`party_rooms.last_event` (so everyone sees them, not only the player whose time ran out), and once each however
+often or late the event arrives (`moments.ts`: a round's end is keyed by game and round, a time's up by its turn too, since
+a round can have several; an event already there when the screen opens is not replayed). **Time's up** (about 2.5 s):
+the fuse bomb flashes and bursts in a pixel explosion drawn in code (`burstGrid` in `fuseArt.ts`) with a pop, and
+"Time's up! Brock lost a life." (or "…is out!", "You…" on their own screen) types out. Mid-lap that's all, and play goes
+on in the same category (no "Also fit": those answers are still in play). On the lap's last turn the text adds "Round
+over." and "Also fit:" shows three species that fit and nobody said, picked by `alsoFit` with a seed every screen
 shares (room id, game and round) and the round's answers as the server lists them in the event, so everyone sees the
 same three (the names as one line that wraps between words, then the sprites). The countdown reaching zero on screen starts the
-burst straight away; the server's event then fills in the words (if it doesn't come within 1.5 s, the burst goes away).
-**Round cleared** (about 1.5 s): a fanfare, "Round cleared!" and the new tier when it changed ("Now: Hard"), then the
-new category card slides in. The panel covers the card's place (below 1024 px the time's up panel is kept short and
+burst straight away (keeping room for "Also fit" only when it is the lap's last turn, `GameView.lastTurnOfLap`); the
+server's event then fills in the words (if it doesn't come within 1.5 s, the burst goes away).
+**Round cleared** (about 1.5 s): a fanfare, "Round cleared!" between two stars and the new tier when it changed ("Now:
+Hard"). **Round over** (about 1.5 s, when the lap ended with an answer but somebody failed in it): "Round over!" and
+"New category!" (or the new tier), no stars and no fanfare. After a round's end the new category card slides in. The panel covers the card's place (below 1024 px the time's up panel is kept short and
 also takes half of the gap under the card, so it stays clear of the rail's cards), so the turn box and search box never
 move and the next player can answer at once: a moment never blocks input. Reduced motion
 skips the flash, burst, typing and slide and shows the text states as they are. The **game over** screen
@@ -79,7 +89,8 @@ ended the game once more, a table of answers given and lives lost per player (pl
 and the hardest category anyone cleared (`party_categories.result = 'cleared'`, highest tier, then the latest round);
 the host gets a red Play again (back to the lobby with the same room and players, where Start deals a new game) and
 everyone a white Leave; guests see "Waiting for the host…". No share button or result grid. Try them with
-`/party/?mock=game&freeze=1&moment=timeout#KPZW` (also `moment=out|cleared|tier`, `&early=1`), a whole game with
+`/party/?mock=game&freeze=1&moment=timeout#KPZW` (a time's up mid-lap; also `moment=out|lap|roundover|cleared|tier`,
+`&early=1`), a whole game with
 `&seconds=7&think=1500`, and `/party/?mock=over&players=8#KPZW` (also `&as=guest`, `&winner=me`, `&hardest=none`,
 `&end=gone`).
 
@@ -117,7 +128,7 @@ e2e/smoke.spec.ts             Playwright browser smoke test (load, guess, win, m
 e2e/party.spec.ts             Playwright smoke test of the Party page (noindex, header, Help, #CODE routing, code box, nickname check)
 e2e/live/                     two-player Party game against a local Supabase stack (playwright.party.config.ts, .github/workflows/party-e2e.yml)
 party/index.html              the Party page (second Vite entry, served at /party/, noindex)
-src/party/                    the Party page's app: main.tsx (entry), PartyApp.tsx (picks the screen), screens/ (StartScreen, LobbyScreen, GameScreen with CategoryCard, FuseTimer and RoundMoments (time's up, round cleared), GameOverScreen), types.ts (lobby, game and game over view models and the PartyController the room connection implements), game.ts (the game screen's pure helpers: timer maths, rail, turn text; tested), moments.ts (the end of a round and the game over results: event mapping, shared Also fit seed, timelines, hardest category; tested), fuseArt.ts (the timer's pixel art and its burst), sounds.ts (the game's sound effects), party.css (Party-only styles), codeInput.ts and nickname.ts (tested), mock.ts (dev-only pretend room), usePartyController.ts (maps the room connection to the screens), and the room connection: api.ts (Edge Function and RPC wrappers), client.ts (lazy supabase-js, snapshot, Realtime), state.ts (room reducer and selectors), optimistic.ts (the host's settings shown before the server confirms them; tested), resync.ts (the extra reads that catch what Realtime missed; tested), clock.ts (server clock offset), session.ts (the saved seat), useParty.ts (the hook), PartyHeader, PartyHelpModal, route.ts (the #CODE route and invite link, tested)
+src/party/                    the Party page's app: main.tsx (entry), PartyApp.tsx (picks the screen), screens/ (StartScreen, LobbyScreen, GameScreen with CategoryCard, FuseTimer and RoundMoments (time's up, round cleared, round over), GameOverScreen), types.ts (lobby, game and game over view models and the PartyController the room connection implements), game.ts (the game screen's pure helpers: timer maths, rail, turn text, the lap's last turn; tested), moments.ts (time's up, the end of a round and the game over results: event mapping, shared Also fit seed, timelines, hardest category; tested), fuseArt.ts (the timer's pixel art and its burst), sounds.ts (the game's sound effects), party.css (Party-only styles), codeInput.ts and nickname.ts (tested), mock.ts (dev-only pretend room), usePartyController.ts (maps the room connection to the screens), and the room connection: api.ts (Edge Function and RPC wrappers), client.ts (lazy supabase-js, snapshot, Realtime), state.ts (room reducer and selectors), optimistic.ts (the host's settings shown before the server confirms them; tested), resync.ts (the extra reads that catch what Realtime missed; tested), clock.ts (server clock offset), session.ts (the saved seat), useParty.ts (the hook), PartyHeader, PartyHelpModal, route.ts (the #CODE route and invite link, tested)
 scripts/fetchPokemonData.ts   builds the local Pokémon dataset from PokéAPI
 scripts/makeIcons.ts          builds the tab icon, home-screen icons and manifest icons from the pixel Poké Ball
 scripts/icons/pokeball.txt    the hand-drawn Poké Ball (16x16 and 32x32 grids, one letter per colour); its 16x16 grid is also drawn in-game, at 1x, by CaptureScene and PixelBall (the board's guess count)
@@ -490,9 +501,10 @@ Pull requests run the same lint, test and build checks (`.github/workflows/ci.ym
 Every pull request also runs the two-player Party test (`.github/workflows/party-e2e.yml`): it starts a local Supabase
 stack (`supabase start`, the party Edge Function served with `supabase functions serve`), builds the site with
 `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` pointing at it, and plays a whole game in two browser contexts
-(`e2e/live/`, `playwright.party.config.ts`): host, join by the invite link, a wrong answer, a cleared lap, two timeouts
-with a forced 5 s timer (set in the local database with `psql`, which only the local stack allows), the same "Also fit"
-on both screens, a winner and Play again; plus Host with Realtime blocked showing "Can't reach the party server right
+(`e2e/live/`, `playwright.party.config.ts`): host, join by the invite link, a wrong answer, a cleared lap, then with a
+forced 5 s timer (set in the local database with `psql`, which only the local stack allows) a timeout mid-lap that play
+goes on from in the same category, a round over, a timeout on the lap's last turn with the same "Also fit" on both
+screens, a player going out mid-lap so the other wins at once, and Play again; plus Host with Realtime blocked showing "Can't reach the party server right
 now". No secrets, never the live project (the job fails if the build points at it). Locally, with Docker: `npx supabase
 start`, serve the functions with `ALLOWED_ORIGINS=http://localhost:4173`, build with those two variables, then
 `PARTY_API_URL=... PARTY_ANON_KEY=... PARTY_DB_URL=... npx playwright test -c playwright.party.config.ts`.

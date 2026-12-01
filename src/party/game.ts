@@ -181,3 +181,20 @@ export function nextTick(prev: TickMemory | null, turn: string, tick: string | n
 
 /** Whether time's up should be announced for `turn`: once per turn, the first time its countdown reads done. */
 export const timeUpDue = (announcedFor: string | null, turn: string, done: boolean): boolean => done && announcedFor !== turn
+
+// ---------------------------------------------------------------------------------------------------------------
+// The lap
+
+/**
+ * Whether the turn running now is the lap's last: everyone else still in the game has had their turn this round
+ * (`hadTurn`: party_rooms.round_turns). A round ends once everyone in it has had a turn, whether they answered or ran out
+ * of time; a player who is out (or gone, and so not in `players`) no longer holds the lap up.
+ */
+export function isLastTurnOfLap(
+  players: readonly Pick<GamePlayer, 'id' | 'out'>[],
+  turnPlayerId: string | null,
+  hadTurn: Iterable<string>,
+): boolean {
+  const had = new Set(hadTurn)
+  return players.every((p) => p.out || p.id === turnPlayerId || had.has(p.id))
+}

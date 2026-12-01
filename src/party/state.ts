@@ -13,10 +13,19 @@ export type RoomEvent =
   | { kind: 'lobby' }
   | { kind: 'start'; round: number }
   | { kind: 'answer'; round: number; player_id: string; pokemon_id: number }
-  | { kind: 'cleared'; round: number; player_id: string; deck_no: number; exhausted?: boolean; over?: boolean; winner_id?: string }
+  | { kind: 'cleared'; round: number; player_id: string; deck_no: number; exhausted?: boolean; fails?: number; over?: boolean; winner_id?: string }
+  /** The lap ended with an answer, but somebody ran out of time in it (migration 20261201120000). */
+  | { kind: 'round_over'; round: number; player_id: string; deck_no: number; exhausted?: boolean; fails?: number }
   | {
       kind: 'timeout'
       round: number
+      /** The turn that ran out (from migration 20261201120000; older events lack it). */
+      turn_no?: number
+      /**
+       * The round ended with this timeout (the lap's last turn, or the game's end). False when the round goes on in the
+       * same category (from migration 20261201120000; older events lack it, and every older timeout ended the round).
+       */
+      round_over?: boolean
       player_id: string
       lives: number
       out: boolean
@@ -44,6 +53,9 @@ export interface RoomRow {
   /** Postgres timestamp (ISO string) in SERVER time; see deadlineLocalMs. */
   deadline: string | null
   winner_id: string | null
+  /** Players who have had their turn this round, and turns that ran out in it (migration 20261201120000). */
+  round_turns?: string[]
+  round_fails?: number
   last_event: RoomEvent | null
   created_at?: string
   last_activity?: string
@@ -233,11 +245,14 @@ export function partyReducer(state: PartyState, action: PartyAction): PartyState
 /**
  * The deck isn't in Realtime, so a category's result ('cleared' / 'failed', for the game over screen's hardest category)
  * is taken from the room's last_event, which names the deck entry; the SQL writes the same result in that transaction.
+ * A timeout marks it failed at once, even mid-lap (a lap with a failure can't be cleared any more), as does round_over.
  */
 function markResult(state: PartyState): PartyState {
   const room = state.room
   const ev = room?.last_event
-  if (!room || !ev || (ev.kind !== 'cleared' && ev.kind !== 'timeout') || typeof ev.deck_no !== 'number') return state
+  if (!room || !ev || (ev.kind !== 'cleared' && ev.kind !== 'timeout' && ev.kind !== 'round_over') || typeof ev.deck_no !== 'number') {
+    return state
+  }
   const key = categoryKey({ game_no: room.game_no, deck_no: ev.deck_no })
   const row = state.categories[key]
   const result = ev.kind === 'cleared' ? 'cleared' : 'failed'

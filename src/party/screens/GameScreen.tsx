@@ -47,8 +47,9 @@ import { ClearedPanel, TimeUpPanel } from './RoundMoments.tsx'
  * the answers. From 768 px the answers sit beside the card. Only the timers, TurnEvents and a playing moment read the
  * 50 ms clock, so the rest of the screen redraws when the room changes, not 20 times a second.
  *
- * The end of a round (view.roundEnd, from the server's last_event, so every screen shows it) plays over the category
- * card: time's up (~2.5 s, the bomb bursts, then "Also fit") or round cleared (~1.5 s), then the new category slides in.
+ * A time's up or the end of a round (view.roundEnd, from the server's last_event, so every screen shows it) plays over
+ * the category card: time's up (~2.5 s, the bomb bursts; mid-lap the same category comes back and play goes on, at the
+ * lap's end "Also fit" shows), round cleared or round over (~1.5 s); after a round's end the new category slides in.
  * The panel covers the card's place, so the turn box and search box never move and the next player can type straight
  * away: a moment never blocks input. The panel shares the card's grid cell and may take half of the gap above and below
  * the card (8 px each), never more, so it never covers the player rail: in the rare case it needs more room (a one-row
@@ -126,8 +127,11 @@ export function GameScreen({ view, onAnswer, onLeave, onTimeUp, busy, error, hea
   }, [turnRound, turnPlayer, onTimeUp])
   const moment = moments.moment
   const momentDone = useCallback((id: number) => dispatchMoment({ type: 'done', id }), [])
-  // After a moment the card slides in (the last moment's id as its key); never on the screen's first draw.
-  const slideFor = moments.nextId - 1
+  // A new round's card slides in (after its moment, if one is playing); never on the screen's first draw, and not after a
+  // time's up mid-lap, which keeps the same category. The card is keyed by round; once its slide has run it stays put.
+  const [firstRound] = useState(view.round)
+  const [slidRound, setSlidRound] = useState<number | null>(null)
+  const slide = view.round !== firstRound && slidRound !== view.round && !reduceMotion
   const rail = useMemo(
     () => railPlayers({ players: view.players, turnPlayerId: view.turnPlayerId, meId: view.meId, startLives: view.startLives }),
     [view.players, view.turnPlayerId, view.meId, view.startLives],
@@ -208,8 +212,9 @@ export function GameScreen({ view, onAnswer, onLeave, onTimeUp, busy, error, hea
       <div className="flex min-w-0 flex-col gap-4">
         <div className="relative grid overflow-x-clip" data-testid="party-card-slot">
           <div
-            key={`card-${slideFor}`}
-            className={`[grid-area:1/1] ${moment ? 'invisible' : slideFor > 0 && !reduceMotion ? 'party-slide-in' : ''}`}
+            key={`card-${view.round}`}
+            className={`[grid-area:1/1] ${moment ? 'invisible' : slide ? 'party-slide-in' : ''}`}
+            onAnimationEnd={() => setSlidRound(view.round)}
             data-moment={moment ? moment.kind : undefined}
           >
             <CategoryCard category={view.category} tier={view.tier} round={view.round} left={view.left} headingRef={headingRef} />
@@ -223,11 +228,12 @@ export function GameScreen({ view, onAnswer, onLeave, onTimeUp, busy, error, hea
               endsAt={momentEndsAt(moment)}
               meId={view.meId}
               reduceMotion={reduceMotion}
+              expectFits={view.lastTurnOfLap === true}
               onDone={() => momentDone(moment.id)}
               className="relative z-20 -my-2 [grid-area:1/1]"
             />
           )}
-          {moment?.kind === 'cleared' && moment.end?.kind === 'cleared' && (
+          {(moment?.kind === 'cleared' || moment?.kind === 'round_over') && (moment.end?.kind === 'cleared' || moment.end?.kind === 'round_over') && (
             <ClearedPanel
               key={`moment-${moment.id}`}
               end={moment.end}

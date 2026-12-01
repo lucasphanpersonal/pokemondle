@@ -57,15 +57,16 @@ export function PartyHelpModal({ onClose }: PartyHelpModalProps) {
           <ul className="space-y-2">
             <li>A wrong answer only costs time. The box says why it didn't fit, and you can try again.</li>
             <li>
-              If your time runs out, you lose a life and the category changes. You start the new one. With no lives left
-              you're out and watch the rest.
+              If your time runs out, you lose a life, and the next player takes their turn in the same category. With no
+              lives left you're out and watch the rest.
             </li>
           </ul>
         </Rule>
-        <Rule title="Clearing a round">
+        <Rule title="The end of a round">
           <p>
-            If everyone answers in turn and the round comes back around, it's cleared: nobody loses a life and the next
-            category is harder ({TIER_NAMES}).
+            A round goes once all the way around: it ends when everyone has had their turn. If nobody ran out of time, the
+            round is cleared. Either way the next player starts a new category, and the categories get harder as the game
+            goes on ({TIER_NAMES}).
           </p>
         </Rule>
         <Rule title="Winning">
