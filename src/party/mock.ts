@@ -27,6 +27,8 @@
  *   &think=3000           how long the other players take to answer, in ms
  *   &seconds=6            every turn lasts this long (overrides &time)
  *   &freeze=1             nobody answers and no turn runs out on its own (for screenshots)
+ *   &miss=part            with &turn=them: the player on turn just made a wrong guess, flashed at the turn area:
+ *                         part (doesn't fit), used (already said) or long (a long name that doesn't fit)
  * Other players answer after 3 s; a turn that runs out costs a life (time's up) and the turn passes on in the same
  * category; the round ends once everyone in the lap has had a turn: cleared if nobody failed, over (with "Also fit" when
  * the last turn ran out) if somebody did. Either way the next category comes from the next round's tier, and the last
@@ -171,7 +173,24 @@ function gameFor(lobby: LobbyView, q: URLSearchParams): MockGame {
     roundStarter: players[(((turnAt - answers.length) % players.length) + players.length) % players.length].id,
     // &moment=roundover: somebody already ran out of time earlier in this lap.
     lapFails: moment === 'roundover' ? 1 : 0,
+    miss: mockMiss(q.get('miss'), category, answers, players[turnAt]),
   })
+}
+
+/** &miss: a wrong guess by `by` on the first turn (part: doesn't fit, used: the newest answer again, long: a long name). */
+function mockMiss(kind: string | null, category: Category, answers: GameAnswer[], by: { id: string; nickname: string }): GameView['miss'] {
+  if (!kind) return null
+  const wrong = (p: (typeof POKEDEX)[number]) => !checkLocally(category, p, answers, POKEDEX_BY_ID).ok
+  const pick =
+    kind === 'used' && answers[0]
+      ? POKEDEX_BY_ID.get(answers[0].pokemonId)
+      : kind === 'long'
+        ? [...POKEDEX].filter(wrong).sort((a, b) => b.name.length - a.name.length)[0]
+        : POKEDEX.find((p) => p.name === 'Pikachu' && wrong(p)) ?? POKEDEX.find(wrong)
+  if (!pick) return null
+  const check = checkLocally(category, pick, answers, POKEDEX_BY_ID)
+  if (check.ok) return null
+  return { id: 'm1', playerId: by.id, nickname: by.nickname, pokemonId: pick.id, why: check.why, reason: check.reason, turnNo: 1 }
 }
 
 /** The mock's lead-in (&countdown=1): the server's 3 s, plus the round-end moment's time on later rounds. */

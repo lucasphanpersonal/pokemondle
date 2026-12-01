@@ -456,3 +456,68 @@ describe('answer', () => {
     expect(r.status).toBe(409)
   })
 })
+
+describe('miss (a wrong guess shown to the room)', () => {
+  it('records a wrong part with party_record_miss and passes its result through', async () => {
+    const f = fake()
+    const squirtle = byName('Squirtle')
+    const miss = { id: 1, room_id: ROOM, player_id: ME, pokemon_id: squirtle.id, why: 'part' }
+    f.replies.push(ok({ recorded: true, miss }))
+    const r = await run(f, { action: 'miss', ...auth, pokemon_id: squirtle.id })
+    expect(r).toMatchObject({ status: 200, body: { ok: true, recorded: true, miss } })
+    expect(sqlCalls(f)).toEqual([
+      {
+        fn: 'party_record_miss',
+        args: {
+          p_room_id: ROOM,
+          p_player_id: ME,
+          p_token: TOKEN,
+          p_pokemon_id: squirtle.id,
+          p_species: squirtle.dexNumber,
+          p_why: 'part',
+          p_reason: "Squirtle isn't a Fire type",
+        },
+      },
+    ])
+  })
+
+  it('records an already said species with why: used', async () => {
+    const f = fake()
+    const charmander = byName('Charmander')
+    f.state.used = [charmander.dexNumber]
+    await run(f, { action: 'miss', ...auth, pokemon_id: charmander.id })
+    expect(sqlCalls(f)[0].args).toMatchObject({ p_why: 'used', p_reason: 'Charmander was already said' })
+  })
+
+  it('never plays a guess that fits: refuses not_wrong and writes nothing', async () => {
+    const f = fake()
+    const r = await run(f, { action: 'miss', ...auth, pokemon_id: byName('Charmander').id })
+    expect(r).toMatchObject({ status: 409, body: { ok: false, error: 'not_wrong' } })
+    expect(f.calls).toHaveLength(0)
+  })
+
+  it('only real Pokémon: an unknown id is refused before any read', async () => {
+    const f = fake()
+    const r = await run(f, { action: 'miss', ...auth, pokemon_id: 99_999_999 })
+    expect(r).toMatchObject({ status: 400, body: { error: 'bad_answer' } })
+    expect(f.reads()).toBe(0)
+    expect(f.calls).toHaveLength(0)
+  })
+
+  it('not your turn or no game: nothing is recorded', async () => {
+    const f = fake()
+    f.state.room!.turn_player_id = OTHER
+    expect((await run(f, { action: 'miss', ...auth, pokemon_id: byName('Squirtle').id })).body).toMatchObject({ error: 'not_your_turn' })
+    f.state.room!.status = 'over'
+    expect((await run(f, { action: 'miss', ...auth, pokemon_id: byName('Squirtle').id })).body).toMatchObject({ error: 'not_playing' })
+    expect(f.calls).toHaveLength(0)
+  })
+
+  it('passes SQL refusals through (too late, bad token)', async () => {
+    const f = fake()
+    f.replies.push(refuse('too_late'))
+    expect(await run(f, { action: 'miss', ...auth, pokemon_id: byName('Squirtle').id })).toMatchObject({ status: 409, body: { error: 'too_late' } })
+    f.replies.push(refuse('bad_token'))
+    expect(await run(f, { action: 'miss', ...auth, pokemon_id: byName('Squirtle').id })).toMatchObject({ status: 401, body: { error: 'bad_token' } })
+  })
+})

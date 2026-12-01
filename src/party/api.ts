@@ -84,6 +84,11 @@ export interface PartyApi {
   settings(a: Auth, p: { lives: number; start_tier: TierId; turn_time: number }): Promise<ApiResult<SettingsReply>>
   start(a: Auth): Promise<ApiResult<{ game_no: number; players: number }>>
   answer(a: Auth, pokemonId: number): Promise<ApiResult<AnswerReply>>
+  /**
+   * A guess this browser judged wrong, sent so the room sees it (display only: the server re-checks it and never plays
+   * it). Replies {recorded} or a refusal; the caller doesn't need either.
+   */
+  miss(a: Auth, pokemonId: number): Promise<ApiResult<{ recorded: boolean }>>
   remove(a: Auth, targetId: string): Promise<ApiResult<object>>
   leave(a: Auth): Promise<ApiResult<object>>
   playAgain(a: Auth): Promise<ApiResult<object>>
@@ -174,6 +179,7 @@ export function createPartyApi(opts: ApiOptions): PartyApi {
     settings: (a, p) => call('settings', { ...auth(a), ...p }),
     start: (a) => call('start', auth(a)),
     answer: (a, pokemonId) => call('answer', { ...auth(a), pokemon_id: pokemonId }),
+    miss: (a, pokemonId) => call('miss', { ...auth(a), pokemon_id: pokemonId }),
     remove: (a, targetId) => call('remove', { ...auth(a), target_id: targetId }),
     leave: (a) => call('leave', auth(a)),
     playAgain: (a) => call('play_again', auth(a)),

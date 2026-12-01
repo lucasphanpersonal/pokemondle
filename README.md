@@ -69,11 +69,16 @@ The timer is Voltorb's in-game sprite (`TurnTimer.tsx`, loaded through `SpriteIm
 32 x 32, shown at 1x or 2x): it stays still and never blinks; under the big one a time bar empties with the seconds, and
 in the last 5 s the bar and the number turn red and Voltorb swells a little; the seconds also show as a number. It sits
 big beside the text box on every turn. An answer is checked on the page first with the
-category engine (`checkAnswer`): a wrong one never reaches the server, the box shakes and the reason ("Squirtle isn't a
-Fire type") shows under it for 1.5 s. Sounds (`sounds.ts`, synthesised and played at the player's volume through
+category engine (`checkAnswer`): a wrong one is never played, the box shakes and the reason ("Squirtle isn't a
+Fire type") shows under it for 1.5 s. The page also sends it as a `miss` (display only: it costs nothing), so everyone else
+in the room sees it live: for 2.5 s it covers the turn's text box with who guessed, the Pokémon's sprite and name struck
+through, and a ✕ with the short reason ("not a Fire type", "already said"), with a buzz. Wrong guesses never go in the
+answers list, and at most 3 per player per turn are shown (`party_misses`, see `supabase/README.md`). Queued answers
+skipped at the turn's start are never sent, so they never show. Sounds (`sounds.ts`, synthesised and played at the player's volume through
 `playNotes` in `src/lib/sound.ts`): a tick each second, faster in the last 5, a chime for each valid answer, a buzz for
 a wrong one, a pop when time runs out and a fanfare for a cleared round. Reduced motion stops the shake and the swell. Try it with `/party/?mock=game#KPZW` (also
-`&players=8`, `&turn=them`, `&parts=1|2|3|words|pair|pure`, `&out=1`, `&round=11`, `&secs=4`, `&freeze=1`; see
+`&players=8`, `&turn=them`, `&parts=1|2|3|words|pair|pure`, `&out=1`, `&round=11`, `&secs=4`, `&freeze=1`,
+`&turn=them&miss=part|used|long` for someone's wrong guess; see
 `src/party/mock.ts`).
 
 A turn that runs out costs a life but does **not** end the round: the next player gets a fresh turn in the same
@@ -535,7 +540,7 @@ Pull requests run the same lint, test and build checks (`.github/workflows/ci.ym
 Every pull request also runs the two-player Party test (`.github/workflows/party-e2e.yml`): it starts a local Supabase
 stack (`supabase start`, the party Edge Function served with `supabase functions serve`), builds the site with
 `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` pointing at it, and plays a whole game in two browser contexts
-(`e2e/live/`, `playwright.party.config.ts`): host, join by the invite link, a wrong answer, a cleared lap, then with a
+(`e2e/live/`, `playwright.party.config.ts`): host, join by the invite link, a wrong answer (the other player sees it flash), a cleared lap, then with a
 forced 5 s timer (set in the local database with `psql`, which only the local stack allows) a timeout mid-lap that play
 goes on from in the same category, a round over, a timeout on the lap's last turn with the same "Also fit" on both
 screens, a player going out mid-lap so the other wins at once, and Play again; plus Host with Realtime blocked showing "Can't reach the party server right

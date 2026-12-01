@@ -435,6 +435,8 @@ export function useParty(routeCode: string | null) {
     },
     [authed],
   )
+  /** Tells the room about a wrong guess (display only); the reply is not needed. */
+  const miss = useCallback((pokemonId: number) => void authed((a, s) => a.miss(s, pokemonId)), [authed])
   /** Sends the room back to the lobby; the host then calls start again. */
   const playAgain = useCallback(() => authed((a, s) => a.playAgain(s)), [authed])
 
@@ -468,6 +470,8 @@ export function useParty(routeCode: string | null) {
     livingPlayers: selectLivingPlayers(state),
     category: selectCurrentCategory(state),
     answers: selectAnswersThisRound(state),
+    /** The newest wrong guess Realtime brought (live only), or null. */
+    lastMiss: state.lastMiss,
     /** The turn deadline in this browser's clock (epoch ms), or null. */
     deadlineAt: deadlineLocalMs(room, clock.offsetMs),
     /** When the lead-in ends ("Go!") in this browser's clock, or null. */
@@ -480,6 +484,7 @@ export function useParty(routeCode: string | null) {
     settings,
     remove,
     answer,
+    miss,
     playAgain,
     retry,
   }

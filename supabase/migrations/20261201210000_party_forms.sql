@@ -12,6 +12,8 @@ alter table public.party_answers add constraint party_answers_pokemon_once uniqu
 
 -- The Edge Function checks "already said" against this list, so it now holds the pokemon ids said this round
 -- (it held species). Same shape and order otherwise.
+-- NOTE: party_answer_context's `used` now holds pokemon ids, not dex numbers. party_misses.species (migration
+-- 20261201200000) stays as it is: it is display data, and the comment on its 'used' reason ("species already said") now means that exact form.
 create or replace function public.party_answer_context(p_room_id uuid)
 returns jsonb
 language sql stable security definer set search_path = public, pg_temp

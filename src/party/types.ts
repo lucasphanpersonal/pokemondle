@@ -87,6 +87,26 @@ export interface GameAnswer {
 }
 
 /**
+ * A wrong guess somebody just made (a party_misses row of the current round), flashed at the turn area for everyone
+ * for a moment. Display only: it costs nothing.
+ */
+export interface GameMiss {
+  /** party_misses.id, as a string: each new one flashes once. */
+  id: string
+  playerId: string
+  /** Who guessed, kept here so the flash still names a player who left. */
+  nickname: string
+  /** The dataset entry guessed. */
+  pokemonId: number
+  /** 'part': doesn't fit the category; 'used': already said this round. */
+  why: 'part' | 'used'
+  /** The engine's sentence ("Charmander isn't a Fire type"), for screen readers. */
+  reason: string
+  /** party_misses.turn_no: the flash only shows during that turn. */
+  turnNo: number
+}
+
+/**
  * Everything the game screen shows while party_rooms.status is 'playing'. Times are local epoch milliseconds: the room
  * connection turns the server's deadline into this browser's clock (its estimated server-clock offset applied).
  */
@@ -130,6 +150,8 @@ export interface GameView {
   startLives: number
   /** This round's valid answers (party_answers of the current game_no and round), newest first. */
   answers: GameAnswer[]
+  /** The newest wrong guess of this round that reached this browser live, or null (none, or never in a snapshot). */
+  miss?: GameMiss | null
   /**
    * Everyone else still in has had their turn this round (party_rooms.round_turns), so this turn ends the lap: if it runs
    * out, the round is over and "Also fit" shows. Missing = not known (treated as false).
@@ -290,6 +312,11 @@ export interface PartyController {
    * moves on screen when `game.turnPlayerId` changes.
    */
   answer(pokemonId: number): Promise<AnswerResult>
+  /**
+   * On this player's turn, after the game screen judged a guess wrong (it shows the reason itself): tell the room, so
+   * everyone sees the wrong guess for a moment. Fire and forget; display only (the server never plays it, and caps it).
+   */
+  miss?(pokemonId: number): void
   /**
    * The finished game (party_rooms.status 'over') for everyone in the room (late arrivals too), or null. While it is set,
    * the game over screen shows.

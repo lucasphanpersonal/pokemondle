@@ -5,7 +5,7 @@ import { friendlyError } from './api.ts'
 import { isLastTurnOfLap, answersLeftFor } from './game.ts'
 import { hardestCleared, resultPlayers, toRoundEnd } from './moments.ts'
 import { shownSettings, type SettingsDraft } from './optimistic.ts'
-import type { AnswerRow, CategoryRow, PartyState, PlayerRow, RoomRow } from './state.ts'
+import type { AnswerRow, CategoryRow, MissRow, PartyState, PlayerRow, RoomRow } from './state.ts'
 import type { AnswerResult, GameOverView, GameView, LobbyPlayer, LobbyView, PartyController, PartySettings, RoundEnd } from './types.ts'
 import { PARTY_UNREACHABLE, useParty } from './useParty.ts'
 
@@ -54,6 +54,7 @@ export function toGameView(
   deadlineAt: number | null,
   roundEnd: RoundEnd | null = null,
   startsAt: number | null = null,
+  lastMiss: MissRow | null = null,
 ): GameView | null {
   if (room.status !== 'playing' || !category) return null
   const byId = new Map(players.map((p) => [p.id, p]))
@@ -90,6 +91,18 @@ export function toGameView(
     answers: said,
     lastTurnOfLap,
     roundEnd,
+    miss:
+      lastMiss && lastMiss.game_no === room.game_no && lastMiss.round === room.round
+        ? {
+            id: String(lastMiss.id),
+            playerId: lastMiss.player_id,
+            nickname: byId.get(lastMiss.player_id)?.nickname ?? 'Someone',
+            pokemonId: lastMiss.pokemon_id,
+            why: lastMiss.why,
+            reason: lastMiss.reason,
+            turnNo: lastMiss.turn_no,
+          }
+        : null,
   }
 }
 
@@ -166,7 +179,7 @@ export function usePartyController(routeCode: string | null): PartyScreenControl
   const roundEnd = useMemo(() => roundEndOf(party.state, party.category), [party.state, party.category])
   const game =
     session && room && me?.seat != null
-      ? toGameView(session.code, room, players, party.category, party.answers, session.player_id, party.deadlineAt, roundEnd, party.startsAt)
+      ? toGameView(session.code, room, players, party.category, party.answers, session.player_id, party.deadlineAt, roundEnd, party.startsAt, party.lastMiss)
       : null
   // The results are for everyone in the room, seated or not (a late arrival who watched, or a host who never played).
   const over = useMemo(() => (session ? toGameOverView(session.code, party.state, session.player_id) : null), [session, party.state])
@@ -187,6 +200,7 @@ export function usePartyController(routeCode: string | null): PartyScreenControl
     game,
     over,
     answer,
+    miss: party.miss,
     busy: pending > 0 || status === 'connecting',
     error,
     // A running game is for its seated players (others wait in the lobby for the next one); a finished one for everyone.

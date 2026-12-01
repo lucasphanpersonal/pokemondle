@@ -155,6 +155,26 @@ export const checkLocally = (
 /** How long a wrong answer's reason stays under the search box. */
 export const WRONG_MS = 1500
 
+/** How long someone else's wrong guess flashes at the turn area. */
+export const MISS_MS = 2500
+
+/**
+ * The short reason a wrong guess flashes with: "already said", or the engine's sentence without the Pokémon's name
+ * ("Charmander isn't a Fire type" -> "not a Fire type", "Onix doesn't have Levitate" -> "doesn't have Levitate").
+ */
+export function missShortReason(why: 'part' | 'used', reason: string, name: string): string {
+  if (why === 'used') return 'already said'
+  const rest = reason.startsWith(`${name} `) ? reason.slice(name.length + 1) : reason
+  return rest.replace(/^isn't /, 'not ').replace(/^isn’t /, 'not ')
+}
+
+/**
+ * Whether a wrong guess should flash on this screen: someone else's (you already see your own reason under the box),
+ * during the turn it was made in.
+ */
+export const missShows = (miss: { playerId: string; turnNo: number } | null | undefined, meId: string, turnNo: number): boolean =>
+  !!miss && miss.playerId !== meId && miss.turnNo === turnNo
+
 // ---------------------------------------------------------------------------------------------------------------
 // Turn identity and the countdown's events
 

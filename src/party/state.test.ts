@@ -78,7 +78,7 @@ const ans = (id: number, o: Partial<AnswerRow> = {}): AnswerRow => ({
   ...o,
 })
 
-const change = (table: 'party_rooms' | 'party_players' | 'party_categories' | 'party_answers', event: 'INSERT' | 'UPDATE' | 'DELETE', row: object): PartyAction => ({
+const change = (table: 'party_rooms' | 'party_players' | 'party_categories' | 'party_answers' | 'party_misses', event: 'INSERT' | 'UPDATE' | 'DELETE', row: object): PartyAction => ({
   type: 'change',
   table,
   event,
@@ -514,5 +514,41 @@ describe('the deck without Realtime', () => {
     expect(s.categories['1:1'].result).toBe('cleared')
     s = run(s, { type: 'deck', roomId: ROOM, categories: [cat(1, 1)] })
     expect(s.categories['1:1'].result).toBe('cleared')
+  })
+})
+
+describe('party_misses (wrong guesses, live only)', () => {
+  const miss = (id: number, o: Record<string, unknown> = {}) => ({
+    id,
+    room_id: ROOM,
+    game_no: 1,
+    round: 1,
+    turn_no: 5,
+    player_id: 'p1',
+    pokemon_id: 7,
+    species: 7,
+    why: 'part',
+    reason: "Squirtle isn't a Fire type",
+    created_at: '2026-11-27T10:00:01.000Z',
+    ...o,
+  })
+  it('keeps the newest insert of this room as lastMiss', () => {
+    const s = run(initialPartyState(ROOM), snap(), change('party_misses', 'INSERT', miss(2)))
+    expect(s.lastMiss).toMatchObject({ id: 2, why: 'part' })
+    expect(run(s, change('party_misses', 'INSERT', miss(1))).lastMiss?.id).toBe(2)
+    expect(run(s, change('party_misses', 'INSERT', miss(3, { why: 'used' }))).lastMiss).toMatchObject({ id: 3, why: 'used' })
+  })
+  it('ignores other rooms, older games, deletes and malformed rows', () => {
+    const s = run(initialPartyState(ROOM), snap({ room: playingRoom({ game_no: 2 }) }))
+    expect(run(s, change('party_misses', 'INSERT', miss(1, { room_id: 'other', game_no: 2 }))).lastMiss).toBeNull()
+    expect(run(s, change('party_misses', 'INSERT', miss(1, { game_no: 1 }))).lastMiss).toBeNull()
+    expect(run(s, change('party_misses', 'INSERT', miss(1, { game_no: 2, why: 'shout' }))).lastMiss).toBeNull()
+    const withMiss = run(s, change('party_misses', 'INSERT', miss(1, { game_no: 2 })))
+    expect(run(withMiss, change('party_misses', 'DELETE', { id: 1 })).lastMiss?.id).toBe(1)
+  })
+  it('a snapshot of the same room keeps it; another room drops it', () => {
+    const s = run(initialPartyState(ROOM), snap(), change('party_misses', 'INSERT', miss(2)))
+    expect(run(s, snap()).lastMiss?.id).toBe(2)
+    expect(run(s, snap({ roomId: 'r2', room: playingRoom({ id: 'r2' }) })).lastMiss).toBeNull()
   })
 })

@@ -64,7 +64,10 @@ export function PartyHelpModal({ onClose }: PartyHelpModalProps) {
         </Rule>
         <Rule title="Wrong answers and time">
           <ul className="space-y-2">
-            <li>A wrong answer only costs time. The box says why it didn't fit, and you can try again.</li>
+            <li>
+              A wrong answer only costs time. The box says why it didn't fit, and you can try again. Everyone else sees your
+              wrong guess for a moment, struck through with a ✕.
+            </li>
             <li>
               If your time runs out, you lose a life, and the next player takes their turn in the same category. With no
               lives left you're out and watch the rest.

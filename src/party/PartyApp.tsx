@@ -90,6 +90,7 @@ export function PartyApp() {
             error={party.error}
             headingRef={headingRef}
             onAnswer={party.answer}
+            onMiss={party.miss}
             onLeave={() => {
               party.leave()
               navigate({ screen: 'start' })
