@@ -184,7 +184,7 @@ src/hooks/useTypeNotes.ts     the Type tracker's marks for the game on screen; t
 src/lib/                      dataset + search, Pokédex entry fetch (dexEntry.ts), comparison, daily seed, game rules, Endless Gen filter (gens.ts), sound, storage, display settings (display.ts: CRT, Larger text), tile text fitting (tileText.ts), phone card layout (cardLayout.ts)
 src/config/gameConfig.ts      game settings, including which form categories are enabled
 src/config/uiConfig.ts        tile animation timing
-src/config/partyConfig.ts     Party mode numbers: tiers, turn time choices (10/15/20/30 s, default 20), lives, pool rules, grace, deck size, room code letters
+src/config/partyConfig.ts     Party mode numbers: tiers (with per-tier kind weights: more dual types, fewer abilities early), turn time choices (10/15/20/30 s, default 20), lives, pool rules, grace, deck size, room code letters
 src/lib/party/categories.ts   Party category engine (pure, shared with the Edge Function later): parts, answer pools (each form counts), answer check, labels, seeded deck dealer; tested in categories.test.ts
 src/lib/rng.ts                 seeded hash and PRNG (hashString, mulberry32), used by daily.ts and the Party engine
 scripts/syncPartyShared.ts     npm run party:sync: copies the engine (src/lib/party, src/lib/rng.ts, src/config/partyConfig.ts, src/types/pokemon.ts) and a slim dataset into supabase/functions/_shared/party/; scripts/lib/partyShared.ts builds the copies (pure, tested via src/lib/party/sharedDrift.test.ts)

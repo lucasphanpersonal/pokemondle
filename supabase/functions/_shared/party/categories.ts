@@ -337,6 +337,17 @@ function shuffle<T>(items: T[], rng: () => number): T[] {
 
 const pick = <T>(items: readonly T[], rng: () => number): T => items[Math.floor(rng() * items.length)]
 
+/** One kind, chosen with the tier's weights (a kind without a weight counts as 1). One rng draw, so decks stay repeatable. */
+function pickWeighted(kinds: readonly PartKind[], weights: Readonly<Record<string, number>>, rng: () => number): PartKind {
+  const w = kinds.map((k) => weights[k] ?? 1)
+  let r = rng() * w.reduce((a, b) => a + b, 0)
+  for (let i = 0; i < kinds.length; i++) {
+    r -= w[i]
+    if (r < 0) return kinds[i]
+  }
+  return kinds[kinds.length - 1]
+}
+
 /** Parts that may not be combined: the three typing parts all check the types, so only one is allowed. */
 export const partFamily = (part: Part): string => (part.kind === 'type' || part.kind === 'pure' || part.kind === 'pair' ? 'typing' : part.kind)
 
@@ -348,14 +359,19 @@ export interface DealOptions {
 }
 
 /** Draws one random category of `columns` columns, or null if the draw got stuck. */
-export function drawCategory(byKind: Map<PartKind, Part[]>, columns: number, rng: () => number): Part[] | null {
+export function drawCategory(
+  byKind: Map<PartKind, Part[]>,
+  columns: number,
+  rng: () => number,
+  weights: Readonly<Record<string, number>> = {},
+): Part[] | null {
   const parts: Part[] = []
   let used = 0
   let guard = 0
   while (used < columns) {
-    const kinds = [...byKind.keys()].filter((k) => used + (k === 'pair' ? 2 : 1) <= columns)
+    const kinds = [...byKind.keys()].filter((k) => used + (k === 'pair' ? 2 : 1) <= columns && (weights[k] ?? 1) > 0)
     if (!kinds.length) return null
-    const part = pick(byKind.get(pick(kinds, rng))!, rng)
+    const part = pick(byKind.get(pickWeighted(kinds, weights, rng))!, rng)
     if (parts.some((q) => partFamily(q) === partFamily(part))) {
       if (++guard > 50) return null
       continue
@@ -418,11 +434,14 @@ function dealOne(
   ]
   for (const level of levels) {
     for (let attempt = 0; attempt < PARTY_CONFIG.dealAttempts; attempt++) {
-      const category = drawCategory(byKind, pick(tier.columns, rng), rng)
+      const category = drawCategory(byKind, pick(tier.columns, rng), rng, tier.kindWeights)
       if (!category || seen.has(categoryKey(category))) continue
       if (!level.backToBack && category.some((p) => previous.has(partKey(p)))) continue
       const pool = poolOf(category, dataset)
-      if (pool >= level.min && pool <= level.max) return { category, pool }
+      const min = level === levels[0] && tier.pairMinPool !== undefined && category.some((p) => p.kind === 'pair')
+        ? Math.max(floor, Math.min(tier.minPool, tier.pairMinPool))
+        : level.min
+      if (pool >= min && pool <= level.max) return { category, pool }
     }
   }
   return null

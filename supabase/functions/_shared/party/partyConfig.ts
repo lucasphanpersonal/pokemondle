@@ -20,13 +20,24 @@ export interface TierConfig {
   /** Smallest and largest answer pool (entries: each form is its own answer) a category of this tier may have. */
   minPool: number
   maxPool: number
+  /**
+   * How likely the dealer is to try each kind of part, relative to 1 (a kind left out counts as 1, 0 never deals it).
+   * Keys are part kinds: pair, pure, type, stage, gen, color, form, eggGroup, ability, size. A weight shifts how often a
+   * kind is tried, not how often it is dealt: draws that miss the pool limits are thrown away and redrawn.
+   */
+  kindWeights: Readonly<Record<string, number>>
+  /**
+   * Smallest pool for a category that contains a two-type pair, when that is lower than minPool. Pairs are small
+   * (the biggest has about 30 entries), so without this Medium (minPool 20) could hardly ever deal one.
+   */
+  pairMinPool?: number
 }
 
 export const PARTY_TIERS: readonly TierConfig[] = [
-  { id: 'easy', name: 'Easy', fromRound: 1, columns: [1], minPool: 60, maxPool: Infinity },
-  { id: 'medium', name: 'Medium', fromRound: 4, columns: [1, 2], minPool: 20, maxPool: 60 },
-  { id: 'hard', name: 'Hard', fromRound: 7, columns: [2], minPool: 10, maxPool: 25 },
-  { id: 'expert', name: 'Expert', fromRound: 11, columns: [3], minPool: 6, maxPool: 15 },
+  { id: 'easy', name: 'Easy', fromRound: 1, columns: [1], minPool: 60, maxPool: Infinity, kindWeights: { ability: 0 } },
+  { id: 'medium', name: 'Medium', fromRound: 4, columns: [1, 2], minPool: 20, maxPool: 60, kindWeights: { pair: 14, ability: 0.15 }, pairMinPool: 10 },
+  { id: 'hard', name: 'Hard', fromRound: 7, columns: [2], minPool: 10, maxPool: 25, kindWeights: { pair: 8 } },
+  { id: 'expert', name: 'Expert', fromRound: 11, columns: [3], minPool: 6, maxPool: 15, kindWeights: { pair: 3 } },
 ]
 
 export const PARTY_CONFIG = {
