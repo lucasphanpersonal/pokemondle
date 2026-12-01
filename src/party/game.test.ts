@@ -4,6 +4,7 @@ import { POKEDEX, POKEDEX_BY_ID } from '../lib/pokedex.ts'
 import {
   checkLocally,
   isLastTurnOfLap,
+  nextRoundStarter,
   HURRY_MS,
   livesText,
   nextTick,
@@ -198,5 +199,36 @@ describe('isLastTurnOfLap', () => {
   })
   it('skips players who are out', () => {
     expect(isLastTurnOfLap([ps[0], ps[1], { id: 'c', out: true }], 'b', ['a'])).toBe(true)
+  })
+})
+
+describe('nextRoundStarter', () => {
+  const seats = (n: number, out: string[] = []) =>
+    'abcdefgh'.slice(0, n).split('').map((id) => ({ id, out: out.includes(id) }))
+  it('goes to the next seat after the previous starter, not the last player of the lap', () => {
+    // 3 players, a starts and c finishes the lap: b starts next (it used to be a again).
+    expect(nextRoundStarter(seats(3), 'a')).toBe('b')
+  })
+  it('rotates through every seat and wraps, with 3 and 4 players', () => {
+    for (const n of [3, 4]) {
+      const order: string[] = []
+      let starter: string | null = 'a'
+      for (let round = 0; round < n * 2; round++) {
+        order.push(starter as string)
+        starter = nextRoundStarter(seats(n), starter)
+      }
+      const ids = 'abcd'.slice(0, n)
+      expect(order.join('')).toBe(ids + ids)
+    }
+  })
+  it('skips players who are out', () => {
+    expect(nextRoundStarter(seats(4, ['b']), 'a')).toBe('c')
+    expect(nextRoundStarter(seats(4, ['d']), 'c')).toBe('a')
+  })
+  it('still counts the place of a previous starter who went out', () => {
+    expect(nextRoundStarter(seats(4, ['b']), 'b')).toBe('c')
+  })
+  it('is null when nobody is left', () => {
+    expect(nextRoundStarter(seats(2, ['a', 'b']), 'a')).toBeNull()
   })
 })

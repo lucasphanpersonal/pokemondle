@@ -191,7 +191,7 @@ transaction that locks the room row (`select ... for update`).
 
 | Table | Holds | anon / browsers |
 | --- | --- | --- |
-| `party_rooms` | `id`, `host_id`, `status` (`lobby`, `playing`, `over`), settings `lives` (1-5) and `start_tier`, `game_no` (1 for the first game), `round` (1-based, 0 in the lobby), `category_no` (the `party_categories.deck_no` this round plays), `turn_player_id`, `turn_no` (+1 on every turn), `turn_seconds`, `turn_started_at`, `deadline`, `round_turns` (uuid[]: players who have had their turn this round), `round_fails` (turns that ran out this round), `winner_id`, `last_event`, `last_activity` | select + Realtime |
+| `party_rooms` | `id`, `host_id`, `status` (`lobby`, `playing`, `over`), settings `lives` (1-5) and `start_tier`, `game_no` (1 for the first game), `round` (1-based, 0 in the lobby), `category_no` (the `party_categories.deck_no` this round plays), `turn_player_id`, `turn_no` (+1 on every turn), `turn_seconds`, `turn_started_at`, `deadline`, `round_turns` (uuid[]: players who have had their turn this round), `round_fails` (turns that ran out this round), `round_starter` (who started this round: the next round starts with the next living seat after them), `game_first_starter` (who started round 1 of the last game), `winner_id`, `last_event`, `last_activity` | select + Realtime |
 | `party_players` | `id`, `room_id`, `nickname`, `icon` (a starter's dex number), `joined_at`, `seat` (0-7 turn order; null = watching or lobby), `lives`, `is_out`, `answers_given`, `gone_at` / `gone_reason` (`left`, `removed`, `dropped`) | select + Realtime (no token, no last_seen) |
 | `party_categories` | the dealt deck: `room_id`, `game_no`, `deck_no` (1 = round 1), `parts` (the engine's `Category` JSON), `tier`, `pool`, `seconds`, `result` (`cleared` / `failed` once its round ends) | select only (not in Realtime since migration 20261128160000) |
 | `party_answers` | `room_id`, `game_no`, `round`, `player_id`, `pokemon_id`, `species`, `created_at`; unique `(room_id, game_no, round, species)` | select + Realtime |
@@ -264,13 +264,16 @@ cleared or over, so the tier keeps rising lap by lap.
 ### The turn rules SQL enforces
 
 - **Start:** up to 8 present players (`gone_at` null, longest-joined first) get shuffled seats 0..n-1 with the room's `lives`; seat 0
-  starts round 1 with `deadline = now() + seconds`.
+  starts round 1 with `deadline = now() + seconds`. A first game's seat 0 is random; after Play again seat 0 is the player who
+  joined after the previous game's first starter (`game_first_starter`, join order, wrapping), so the first turn rotates too
+  (migration 20261201180000).
 - **Answer:** refused unless the game is playing, it is this player's turn, and `now() <= deadline + 300 ms` (server clock, at the
   start of the transaction). A species already answered this round gives `already_used` (backed by the unique constraint); the turn
   and timer are unchanged. Otherwise the answer is recorded, `answers_given` goes up, the player is added to `round_turns`, and the
   turn passes to the next player in the turn order with a fresh deadline. When everyone in the turn order has had their turn this
   round (a full lap: everyone in it is in `round_turns`), or `p_pool_exhausted` is true, the round ends and the next round (the next
-  deck entry) starts with the next player after the answerer. It is **cleared** when no turn ran out in it (`round_fails` = 0), else
+  deck entry) starts with the next living player in seat order after the previous round's starter (`round_starter`; not the answerer),
+  whatever happened in the lap. It is **cleared** when no turn ran out in it (`round_fails` = 0), else
   **over** (`round_over`; deck entry `failed`).
 - **Too late:** an answer after `deadline + 300 ms` is refused with `too_late` and the turn is timed out in the same transaction (the
   reply carries the timeout event under `timeout`).
@@ -279,7 +282,7 @@ cleared or over, so the tier keeps rising lap by lap.
   `turn_no`). The turn player loses a life (out at 0), the turn counts as theirs (`round_turns`, `round_fails` + 1) and the deck entry
   is marked `failed`. With one player (or none) left in the turn order the game is `over` at once (even mid-lap) and `winner_id` is that
   player. Otherwise, if everyone in the turn order has had their turn, the round is over and the next round (the next deck entry)
-  starts with the next player in order after the failed one; if not, the round goes on: the next player in the turn order gets a
+  starts the same way (next living seat after `round_starter`, not the failed player); if not, the round goes on: the next player in the turn order gets a
   fresh turn in the **same category**. A player who went out or left mid-lap is no longer in the turn order, so they are skipped.
 - **Gone:** leaving, being removed, or no heartbeat for 60 s (cron) takes a player out of the turn order for the rest of the game; they
   keep their lives for the result screen. If it was their turn, that counts as a timeout. A dropped player whose heartbeat returns is

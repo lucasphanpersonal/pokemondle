@@ -197,3 +197,18 @@ export function isLastTurnOfLap(
   const had = new Set(hadTurn)
   return players.every((p) => p.out || p.id === turnPlayerId || had.has(p.id))
 }
+
+/**
+ * Who starts the next round: the next living player after the PREVIOUS ROUND'S starter in seat order (`players` is in
+ * seat order), wrapping, whatever happened in the lap (cleared, round over, pool ran out, someone went out). The
+ * previous starter may be out themselves; their place in the order still counts. Mirrors party__begin_round in SQL, so
+ * the first (easiest) pick rotates round by round. Null if nobody is left.
+ */
+export function nextRoundStarter(players: readonly Pick<GamePlayer, 'id' | 'out'>[], previousStarterId: string | null): string | null {
+  const at = players.findIndex((p) => p.id === previousStarterId)
+  for (let i = 1; i <= players.length; i++) {
+    const p = players[(at + i + players.length) % players.length]
+    if (!p.out) return p.id
+  }
+  return null
+}

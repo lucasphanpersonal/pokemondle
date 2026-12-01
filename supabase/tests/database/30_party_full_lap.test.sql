@@ -76,25 +76,25 @@ select is(pg_temp.turn((select id from r)), (select d from s), 'the player who l
 select is((pg_temp.ans((select id from r), (select d from s), 5)->>'result'), 'cleared', 'a lap with no failure is cleared');
 select is((pg_temp.room((select id from r))).round, 3, 'round 3');
 select is((pg_temp.room((select id from r))).category_no, 3, 'a new category');
-select is(pg_temp.turn((select id from r)), (select b from s), 'b starts round 3');
+select is(pg_temp.turn((select id from r)), (select d from s), 'd starts round 3: after b (round 2''s starter), skipping c who left');
 select is((select result from public.party_categories where room_id = (select id from r) and deck_no = 2), 'cleared',
   'round 2''s category is cleared');
 
--- Round 3: b runs out of time with lives to spare, d plays on in the same category.
+-- Round 3 (order d, b): d runs out of time with lives to spare, b plays on in the same category.
 select pg_temp.expire((select id from r));
 create temp table e3 as select public.party_timeout((select id from r)) as j;
-select is(((select j from e3)->>'lives')::int, 2, 'b lost a life');
-select is(((select j from e3)->>'round_over')::boolean, false, 'two left: the round goes on to d');
-select is(pg_temp.turn((select id from r)), (select d from s), 'd plays next in the same category');
+select is(((select j from e3)->>'lives')::int, 2, 'd lost a life');
+select is(((select j from e3)->>'round_over')::boolean, false, 'two left: the round goes on to b');
+select is(pg_temp.turn((select id from r)), (select b from s), 'b plays next in the same category');
 select is((pg_temp.room((select id from r))).category_no, 3, 'same category');
 
--- d runs out too: that ends the lap (both had their turn); the next round starts with b, the next in order after d.
+-- b runs out too: that ends the lap (both had their turn); the next round starts with b, the next in order after d (a is out).
 select pg_temp.expire((select id from r));
 create temp table e4 as select public.party_timeout((select id from r)) as j;
 select is(((select j from e4)->>'round_over')::boolean, true, 'the lap''s last turn ran out: round over');
 select is((pg_temp.room((select id from r))).round, 4, 'round 4');
 select is((pg_temp.room((select id from r))).category_no, 4, 'a new category');
-select is(pg_temp.turn((select id from r)), (select b from s), 'b, the next in order after d, starts');
+select is(pg_temp.turn((select id from r)), (select b from s), 'b, the next living seat after round 3''s starter d, starts');
 
 -- Round 4: b answers, then d (one life left) goes out: the last player standing wins at once.
 select is((pg_temp.ans((select id from r), (select b from s), 6)->>'result'), 'passed', 'b answers');
@@ -128,7 +128,7 @@ create temp table e7 as select pg_temp.ans((select id from r3), (select b from s
 select is(((select j from e7)->>'result'), 'round_over', 'the pool running out mid-lap still ends the round');
 select is((pg_temp.room((select id from r3))).last_event->>'exhausted', 'true', 'round over because the pool ran out');
 select is((pg_temp.room((select id from r3))).round, 2, 'round 2');
-select is(pg_temp.turn((select id from r3)), (select c from s3), 'c, the next after b, starts');
+select is(pg_temp.turn((select id from r3)), (select b from s3), 'b, the next after a (round 1''s starter), starts');
 
 -- A cleared round's pool running out, no failure: still cleared (as before).
 create temp table e8 as select pg_temp.ans((select id from r3), (select c from s3), 9, true) as j;

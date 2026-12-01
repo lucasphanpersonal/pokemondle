@@ -65,8 +65,9 @@ export function PartyHelpModal({ onClose }: PartyHelpModalProps) {
         <Rule title="The end of a round">
           <p>
             A round goes once all the way around: it ends when everyone has had their turn. If nobody ran out of time, the
-            round is cleared. Either way the next player starts a new category, and the categories get harder as the game
-            goes on ({TIER_NAMES}).
+            round is cleared. Either way the next round starts with the next player in the order after whoever started
+            this one, so the first pick moves round the table, and the categories get harder as the game goes on (
+            {TIER_NAMES}).
           </p>
         </Rule>
         <Rule title="Winning">
