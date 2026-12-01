@@ -47,7 +47,7 @@ export function PartyHelpModal({ onClose }: PartyHelpModalProps) {
         </Rule>
         <Rule title="Your turn">
           <p>
-            Players take turns in the order shown at the top. On your turn your timer runs and your search box opens. Name a
+            Players take turns in the order shown at the top. On your turn your timer (Voltorb) runs and your search box opens. Name a
             Pokémon that fits every part of the category and that nobody has named this round. A good answer passes the
             turn to the next player.
           </p>

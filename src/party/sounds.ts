@@ -26,7 +26,7 @@ export function partyNotes(name: PartySound): Note[] {
       // A wrong answer: a low, rough double buzz.
       return [n(-22, 0, 0.1, 'square', 0.1), n(-23, 0.12, 0.16, 'square', 0.1)]
     case 'pop':
-      // Time's up: the bomb bursts. A sharp high crack falling fast into a low thump.
+      // Time's up: Voltorb bursts. A sharp high crack falling fast into a low thump.
       return [
         n(10, 0, 0.03, 'square', 0.12),
         n(-2, 0.02, 0.04, 'square', 0.12),

@@ -49,22 +49,23 @@ view; when it overflows, the edge with more players past it fades out (a scroll-
 white chips for Stage, Gen, colour (with a swatch), ability, size and form), a text box with the turn ("Your turn! Name a
 Fire type, Stage 2!" or "Misty's turn: …"), the shared search box (live and focused only on your turn, where it prompts "Name a Pokémon!", reading "Misty is
 thinking…" otherwise; its suggestions are never filtered), this round's answers, newest on top, and Leave (a player still
-in the game is asked first, "Leave the game?", since leaving takes them out for good). The timer is an
-original pixel-art fuse bomb drawn in code (`fuseArt.ts`, like the Poké Ball): its fuse burns down with the seconds, a
-spark crackles on the tip, and in the last 5 s it flashes white and swells; the seconds also show as a number. It sits big
+in the game is asked first, "Leave the game?", since leaving takes them out for good). The timer is
+Voltorb's in-game sprite (`TurnTimer.tsx`, loaded through `SpriteImg` like every other sprite and cut to 32 x 32, shown at
+1x or 2x): it stays still and never blinks; under the big one a time bar empties with the seconds, and in the last 5 s
+the bar and the number turn red and Voltorb swells a little; the seconds also show as a number. It sits big
 beside the text box on your turn and small in the rail otherwise. An answer is checked on the page first with the
 category engine (`checkAnswer`): a wrong one never reaches the server, the box shakes and the reason ("Squirtle isn't a
 Fire type") shows under it for 1.5 s. Sounds (`sounds.ts`, synthesised and played at the player's volume through
 `playNotes` in `src/lib/sound.ts`): a tick each second, faster in the last 5, a chime for each valid answer, a buzz for
-a wrong one, a pop when time runs out and a fanfare for a cleared round. Reduced motion stops the shake, flash, swell and spark. Try it with `/party/?mock=game#KPZW` (also
+a wrong one, a pop when time runs out and a fanfare for a cleared round. Reduced motion stops the shake and the swell. Try it with `/party/?mock=game#KPZW` (also
 `&players=8`, `&turn=them`, `&parts=1|2|3|words|pair|pure`, `&out=1`, `&round=11`, `&secs=4`, `&freeze=1`; see
 `src/party/mock.ts`).
 
 The **end of a round** plays over the category card on every screen in the room, driven by the server's
 `party_rooms.last_event` (so everyone sees it, not only the player whose time ran out), and once per round however
 often or late the event arrives (`moments.ts`, keyed by game and round; an event already there when the screen opens is
-not replayed). **Time's up** (about 2.5 s): the fuse bomb flashes and bursts in a pixel explosion drawn in code
-(`burstGrid` in `fuseArt.ts`) with a pop, "Time's up! Brock lost a life." (or "…is out!", "You…" on their own screen)
+not replayed). **Time's up** (about 2.5 s): Voltorb swells and bursts in a pixel explosion drawn in code
+(`burstGrid` in `burstArt.ts`) with a pop, "Time's up! Brock lost a life." (or "…is out!", "You…" on their own screen)
 types out, then "Also fit:" shows three species that fit and nobody said, picked by `alsoFit` with a seed every screen
 shares (room id, game and round) and the round's answers as the server lists them in the event, so everyone sees the
 same three (the names as one line that wraps between words, then the sprites). The countdown reaching zero on screen starts the
@@ -73,7 +74,7 @@ burst straight away; the server's event then fills in the words (if it doesn't c
 new category card slides in. The panel covers the card's place (below 1024 px the time's up panel is kept short and
 also takes half of the gap under the card, so it stays clear of the rail's cards), so the turn box and search box never
 move and the next player can answer at once: a moment never blocks input. Reduced motion
-skips the flash, burst, typing and slide and shows the text states as they are. The **game over** screen
+skips the swell, burst, typing and slide and shows the text states as they are. The **game over** screen
 (`screens/GameOverScreen.tsx`, `GameOverView` in `types.ts`) shows the winner's sprite and name, the time's up that
 ended the game once more, a table of answers given and lives lost per player (players who left are listed as "Left"),
 and the hardest category anyone cleared (`party_categories.result = 'cleared'`, highest tier, then the latest round);
@@ -117,7 +118,7 @@ e2e/smoke.spec.ts             Playwright browser smoke test (load, guess, win, m
 e2e/party.spec.ts             Playwright smoke test of the Party page (noindex, header, Help, #CODE routing, code box, nickname check)
 e2e/live/                     two-player Party game against a local Supabase stack (playwright.party.config.ts, .github/workflows/party-e2e.yml)
 party/index.html              the Party page (second Vite entry, served at /party/, noindex)
-src/party/                    the Party page's app: main.tsx (entry), PartyApp.tsx (picks the screen), screens/ (StartScreen, LobbyScreen, GameScreen with CategoryCard, FuseTimer and RoundMoments (time's up, round cleared), GameOverScreen), types.ts (lobby, game and game over view models and the PartyController the room connection implements), game.ts (the game screen's pure helpers: timer maths, rail, turn text; tested), moments.ts (the end of a round and the game over results: event mapping, shared Also fit seed, timelines, hardest category; tested), fuseArt.ts (the timer's pixel art and its burst), sounds.ts (the game's sound effects), party.css (Party-only styles), codeInput.ts and nickname.ts (tested), mock.ts (dev-only pretend room), usePartyController.ts (maps the room connection to the screens), and the room connection: api.ts (Edge Function and RPC wrappers), client.ts (lazy supabase-js, snapshot, Realtime), state.ts (room reducer and selectors), optimistic.ts (the host's settings shown before the server confirms them; tested), resync.ts (the extra reads that catch what Realtime missed; tested), clock.ts (server clock offset), session.ts (the saved seat), useParty.ts (the hook), PartyHeader, PartyHelpModal, route.ts (the #CODE route and invite link, tested)
+src/party/                    the Party page's app: main.tsx (entry), PartyApp.tsx (picks the screen), screens/ (StartScreen, LobbyScreen, GameScreen with CategoryCard, TurnTimer (the Voltorb timer) and RoundMoments (time's up, round cleared), GameOverScreen), types.ts (lobby, game and game over view models and the PartyController the room connection implements), game.ts (the game screen's pure helpers: timer maths, rail, turn text; tested), moments.ts (the end of a round and the game over results: event mapping, shared Also fit seed, timelines, hardest category; tested), burstArt.ts (the time's up pixel burst), sounds.ts (the game's sound effects), party.css (Party-only styles), codeInput.ts and nickname.ts (tested), mock.ts (dev-only pretend room), usePartyController.ts (maps the room connection to the screens), and the room connection: api.ts (Edge Function and RPC wrappers), client.ts (lazy supabase-js, snapshot, Realtime), state.ts (room reducer and selectors), optimistic.ts (the host's settings shown before the server confirms them; tested), resync.ts (the extra reads that catch what Realtime missed; tested), clock.ts (server clock offset), session.ts (the saved seat), useParty.ts (the hook), PartyHeader, PartyHelpModal, route.ts (the #CODE route and invite link, tested)
 scripts/fetchPokemonData.ts   builds the local Pokémon dataset from PokéAPI
 scripts/makeIcons.ts          builds the tab icon, home-screen icons and manifest icons from the pixel Poké Ball
 scripts/icons/pokeball.txt    the hand-drawn Poké Ball (16x16 and 32x32 grids, one letter per colour); its 16x16 grid is also drawn in-game, at 1x, by CaptureScene and PixelBall (the board's guess count)

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 
 /*
  * One shared 50 ms clock for the game screen's countdowns. Only the components that draw or sound the countdown read it
- * (FuseTimer, TurnEvents), so the rest of the screen doesn't re-render 20 times a second.
+ * (TurnTimer, TurnEvents), so the rest of the screen doesn't re-render 20 times a second.
  */
 
 const TICK_MS = 50

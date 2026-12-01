@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { POKEDEX, POKEDEX_BY_ID } from '../lib/pokedex.ts'
 import type { Category } from '../lib/party/types.ts'
-import { BURST_FRAMES, BURST_H, BURST_W, burstGrid } from './fuseArt.ts'
+import { BURST_FRAMES, BURST_H, BURST_W, burstGrid } from './burstArt.ts'
 import {
   alsoFitIds,
   alsoFitSeed,
@@ -9,7 +9,7 @@ import {
   clearedText,
   CLEARED_MS,
   EARLY_WAIT_MS,
-  FLASH_MS,
+  SWELL_MS,
   hardestCleared,
   initialMoments,
   momentEndsAt,
@@ -218,10 +218,10 @@ describe('momentReducer', () => {
 })
 
 describe('timelines', () => {
-  it('flashes, bursts, then types the text and reveals Also fit', () => {
+  it('swells, bursts, then types the text and reveals Also fit', () => {
     const m = { startedAt: 0, eventAt: 0 }
-    expect(timeUpFrame(m, 20, 100, BURST_FRAMES, false)).toMatchObject({ art: { kind: 'flash' }, letters: 0, alsoFit: false, popped: false })
-    expect(timeUpFrame(m, 20, FLASH_MS + 10, BURST_FRAMES, false)).toMatchObject({ art: { kind: 'burst', frame: 0 }, popped: true })
+    expect(timeUpFrame(m, 20, 100, BURST_FRAMES, false)).toMatchObject({ art: { kind: 'swell' }, letters: 0, alsoFit: false, popped: false })
+    expect(timeUpFrame(m, 20, SWELL_MS + 10, BURST_FRAMES, false)).toMatchObject({ art: { kind: 'burst', frame: 0 }, popped: true })
     const mid = timeUpFrame(m, 20, TEXT_AT_MS + 220, BURST_FRAMES, false)
     expect(mid.art).toEqual({ kind: 'burst', frame: 5 })
     expect(timeUpFrame(m, 20, 1000, BURST_FRAMES, false).art.kind).toBe('spent')

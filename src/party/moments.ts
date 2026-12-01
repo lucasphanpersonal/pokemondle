@@ -22,9 +22,9 @@ import type { ClearedEnd, GameOverView, ResultPlayer, RoundEnd, TimeoutEnd } fro
 export const TIMEUP_MS = 2500
 /** Round cleared lasts about 1.5 s. */
 export const CLEARED_MS = 1500
-/** The bomb flashes and swells for this long before it bursts. */
-export const FLASH_MS = 300
-/** Each frame of the burst (BURST_FRAMES of them, drawn in fuseArt.ts). */
+/** Voltorb swells for this long before it bursts (it never blinks). */
+export const SWELL_MS = 300
+/** Each frame of the burst (BURST_FRAMES of them, drawn in burstArt.ts). */
 export const BURST_FRAME_MS = 90
 /** The typed text starts this long after the burst begins (mid-explosion), or when the server's event arrives. */
 export const TEXT_AT_MS = 600
@@ -209,19 +209,19 @@ export function momentEndsAt(m: ActiveMoment): number {
 
 /** What the time's up panel draws at `now`. */
 export interface TimeUpFrame {
-  /** The bomb's state: flashing before it goes, a burst frame (0 to frames - 1), or spent (only smoke left). */
-  art: { kind: 'flash'; on: boolean; swell: number } | { kind: 'burst'; frame: number } | { kind: 'spent' }
+  /** Voltorb's state: swelling before it goes, a burst frame (0 to frames - 1), or spent (only smoke left). */
+  art: { kind: 'swell'; swell: number } | { kind: 'burst'; frame: number } | { kind: 'spent' }
   /** Letters of the text typed so far (0 before the event arrives). */
   letters: number
   /** "Also fit" has been revealed. */
   alsoFit: boolean
-  /** The pop sound is due (the bomb has burst). */
+  /** The pop sound is due (Voltorb has burst). */
   popped: boolean
 }
 
 /**
- * The time's up timeline: the bomb flashes for FLASH_MS, bursts over `frames` frames, then the text types out (from
- * TEXT_AT_MS, or when the event arrives) and "Also fit" follows. With reduced motion there is no flash or burst and the
+ * The time's up timeline: Voltorb swells for SWELL_MS, bursts over `frames` frames, then the text types out (from
+ * TEXT_AT_MS, or when the event arrives) and "Also fit" follows. With reduced motion there is no swell or burst and the
  * text shows whole.
  */
 export function timeUpFrame(m: Pick<ActiveMoment, 'startedAt' | 'eventAt'>, textLength: number, now: number, frames: number, reduceMotion: boolean): TimeUpFrame {
@@ -231,14 +231,14 @@ export function timeUpFrame(m: Pick<ActiveMoment, 'startedAt' | 'eventAt'>, text
     return { art: { kind: 'spent' }, letters: has ? textLength : 0, alsoFit: has, popped: true }
   }
   let art: TimeUpFrame['art']
-  if (t < FLASH_MS) art = { kind: 'flash', on: Math.floor(t / 75) % 2 === 0, swell: 1.25 + 0.15 * (t / FLASH_MS) }
-  else if (t < FLASH_MS + frames * BURST_FRAME_MS) art = { kind: 'burst', frame: Math.floor((t - FLASH_MS) / BURST_FRAME_MS) }
+  if (t < SWELL_MS) art = { kind: 'swell', swell: 1.125 + 0.125 * (t / SWELL_MS) }
+  else if (t < SWELL_MS + frames * BURST_FRAME_MS) art = { kind: 'burst', frame: Math.floor((t - SWELL_MS) / BURST_FRAME_MS) }
   else art = { kind: 'spent' }
-  if (m.eventAt === null) return { art, letters: 0, alsoFit: false, popped: t >= FLASH_MS }
+  if (m.eventAt === null) return { art, letters: 0, alsoFit: false, popped: t >= SWELL_MS }
   const textAt = Math.max(m.startedAt + TEXT_AT_MS, m.eventAt)
   const letters = Math.max(0, Math.min(textLength, Math.floor((now - textAt) / LETTER_MS)))
   const alsoFitAt = textAt + textLength * LETTER_MS + ALSO_FIT_PAUSE_MS
-  return { art, letters, alsoFit: now >= alsoFitAt, popped: t >= FLASH_MS }
+  return { art, letters, alsoFit: now >= alsoFitAt, popped: t >= SWELL_MS }
 }
 
 /** The round cleared banner at `now`: letters of the headline typed, and whether the tier line shows yet. */
