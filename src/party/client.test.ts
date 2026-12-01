@@ -106,12 +106,16 @@ describe('fetchSnapshot refetch', () => {
 })
 
 describe('subscribeToRoom', () => {
-  it('follows rooms, players and answers live, not the deck (read with a select instead), and reports ready', () => {
+  it('follows rooms, players, answers and wrong guesses live, not the deck (read with a select instead), and reports ready', () => {
     const bound: string[] = []
+    const events: Record<string, string> = {}
     let system: ((p: unknown) => void) | null = null
     const channel = {
       on(type: string, filter: { table?: string }, cb: (p: unknown) => void) {
-        if (type === 'postgres_changes') bound.push(filter.table!)
+        if (type === 'postgres_changes') {
+          bound.push(filter.table!)
+          events[filter.table!] = (filter as { event?: string }).event ?? ''
+        }
         if (type === 'system') system = cb
         return channel
       },
@@ -120,7 +124,9 @@ describe('subscribeToRoom', () => {
     const client = { channel: () => channel, removeChannel: () => {} } as unknown as SupabaseClient
     let ready = 0
     subscribeToRoom(client, ROOM, () => {}, () => {}, () => ready++)
-    expect(bound.sort()).toEqual(['party_answers', 'party_players', 'party_rooms'])
+    expect(bound.sort()).toEqual(['party_answers', 'party_misses', 'party_players', 'party_rooms'])
+    // Wrong guesses only flash: new rows are all that matter.
+    expect(events.party_misses).toBe('INSERT')
     system!({ extension: 'postgres_changes', status: 'ok' })
     system!({ extension: 'system', status: 'ok' })
     system!({ extension: 'postgres_changes', status: 'error' })

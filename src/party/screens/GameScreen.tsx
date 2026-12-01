@@ -13,6 +13,9 @@ import {
   leadIn,
   leadInLocked,
   livesText,
+  MISS_MS,
+  missShortReason,
+  missShows,
   nextTick,
   railPlayers,
   railScrollFor,
@@ -40,7 +43,7 @@ import {
   type AnswerQueue,
 } from '../queue.ts'
 import { playParty } from '../sounds.ts'
-import type { AnswerResult, GameAnswer, GameView } from '../types.ts'
+import type { AnswerResult, GameAnswer, GameMiss, GameView } from '../types.ts'
 import { useNow } from '../useNow.ts'
 import { CategoryCard } from './CategoryCard.tsx'
 import { TurnTimer } from './TurnTimer.tsx'
@@ -54,6 +57,8 @@ import { ClearedPanel, TimeUpPanel } from './RoundMoments.tsx'
  * - `view`: the game (GameView in ../types.ts).
  * - `onAnswer(pokemonId)`: on this player's turn, after the answer passed the local check; resolves with the server's
  *   verdict (a refusal's reason shows under the box).
+ * - `onMiss(pokemonId)`: optional, on this player's turn, after a guess failed the local check (its reason already shows
+ *   under the box): tells the room, so everyone sees the wrong guess. Fire and forget; display only.
  * - `onLeave()`: Leave the room.
  * - `onTimeUp()`: optional, called once per turn when its countdown reaches zero on screen (the screen also starts the
  *   time's up burst then; ending the turn on the server is the room connection's job).
@@ -83,10 +88,15 @@ import { ClearedPanel, TimeUpPanel } from './RoundMoments.tsx'
  * the moment instead. The time's up panel is kept short for this (RoundMoments: "Also fit" beside the sprites on phones,
  * beside Voltorb from 768 px). The local countdown reaching zero starts the burst before the server's event arrives; a
  * round end plays once per round (moments.ts).
+ *
+ * Wrong guesses (view.miss, party_misses over Realtime) flash for MISS_MS over the turn's text box on everyone else's
+ * screen: who guessed, the Pokémon's sprite and name struck through, and a ✕ with the short reason ("not a Fire type").
+ * The guesser sees their own reason under the box instead. They are never added to the answers list, and cost nothing.
  */
 export interface GameScreenProps {
   view: GameView
   onAnswer: (pokemonId: number) => Promise<AnswerResult>
+  onMiss?: (pokemonId: number) => void
   onLeave: () => void
   onTimeUp?: () => void
   busy?: boolean
@@ -185,7 +195,7 @@ function TurnEvents({ turn, deadlineAt, seconds, onTimeUp }: { turn: string; dea
   return null
 }
 
-export function GameScreen({ view, onAnswer, onLeave, onTimeUp, busy, error, headingRef }: GameScreenProps) {
+export function GameScreen({ view, onAnswer, onMiss, onLeave, onTimeUp, busy, error, headingRef }: GameScreenProps) {
   const [reduceMotion] = useState(prefersReducedMotion)
   const turn = turnText(view)
   const turnKey = turnKeyOf(view)
@@ -242,6 +252,18 @@ export function GameScreen({ view, onAnswer, onLeave, onTimeUp, busy, error, hea
     playParty('buzz')
     setWrong((w) => ({ reason, n: (w?.n ?? 0) + 1, turn: forTurn }))
   }
+
+  // Someone else's wrong guess flashes over the turn's text box for MISS_MS (each one once, with a buzz), during its turn.
+  const miss = missShows(view.miss, view.meId, view.turnNo) ? (view.miss ?? null) : null
+  const missId = miss?.id ?? null
+  const [missDone, setMissDone] = useState<string | null>(null)
+  useEffect(() => {
+    if (missId === null) return
+    playParty('buzz')
+    const t = setTimeout(() => setMissDone(missId), MISS_MS)
+    return () => clearTimeout(t)
+  }, [missId])
+  const flash = miss && missDone !== miss.id ? miss : null
 
   // The box shakes on each wrong answer: the class is taken off and put back on the wrapper, so the animation restarts
   // without remounting the search box (which would lose what the player is typing).
@@ -324,6 +346,8 @@ export function GameScreen({ view, onAnswer, onLeave, onTimeUp, busy, error, hea
     const check = checkLocally(view.category, pokemon, view.answers, POKEDEX_BY_ID)
     if (!check.ok) {
       showWrong(check.reason, turnKey)
+      // The room sees it too (display only; queued answers dropped at the turn's start are never sent, so never shown).
+      onMiss?.(pokemon.id)
       return 'ok'
     }
     send(pokemon, turnKey)
@@ -408,9 +432,14 @@ export function GameScreen({ view, onAnswer, onLeave, onTimeUp, busy, error, hea
                 <TurnTimer deadlineAt={timerAt} seconds={view.seconds} size="big" showSeconds="below" reduceMotion={reduceMotion} />
               </div>
             )}
-            <p className="ds-box flex min-w-0 flex-1 items-center px-3 py-2 tx-10 leading-5 sm:px-4" role="status" data-testid="party-prompt">
-              {turn.prompt}
-            </p>
+            {/* The text box and a wrong guess's flash share one grid cell: the flash covers the text for a moment (if it
+                needs more room, the cell grows for that moment rather than overflow). */}
+            <div className="grid min-w-0 flex-1">
+              <p className="ds-box flex min-w-0 items-center px-3 py-2 tx-10 leading-5 [grid-area:1/1] sm:px-4" role="status" data-testid="party-prompt">
+                {turn.prompt}
+              </p>
+              {flash && <MissFlash key={flash.id} miss={flash} reduceMotion={reduceMotion} />}
+            </div>
           </div>
           {/* Above the content after it: the shake leaves a transform (a new stacking context), and the suggestions must stay on top. */}
           <div ref={shakeRef} className="relative z-30" data-testid="party-search" onFocus={keepBoxInView}>
@@ -430,6 +459,10 @@ export function GameScreen({ view, onAnswer, onLeave, onTimeUp, busy, error, hea
               actionLabel={queueOpen ? 'Queue' : 'Guess'}
             />
           </div>
+          {/* Someone's wrong guess, for screen readers (the flash itself is drawn for the eyes only). */}
+          <p className="sr-only" role="status" data-testid="party-miss-said">
+            {flash ? missSentence(flash) : ''}
+          </p>
           {/* The reason shows for WRONG_MS, then the line goes (the live region stays for the next one). */}
           <p className={`text-center tx-9 leading-4 text-ds-red-dark ${wrong ? '' : 'sr-only'}`} role="alert" data-testid="party-wrong">
             {wrong?.reason ?? ''}
@@ -673,6 +706,43 @@ function QueueChips({ ids, onRemove }: { ids: number[]; onRemove: (id: number) =
           </ol>
         </>
       )}
+    </div>
+  )
+}
+
+const missSentence = (miss: GameMiss) => {
+  const name = POKEDEX_BY_ID.get(miss.pokemonId)?.name ?? `#${miss.pokemonId}`
+  return `${miss.nickname} guessed ${name}: wrong, ${missShortReason(miss.why, miss.reason, name)}.`
+}
+
+/**
+ * Someone's wrong guess, over the turn's text box: who guessed, the Pokémon (sprite, name struck through) and a ✕ with
+ * the short reason. Marked wrong three ways (✕, strikethrough, the words), the red only on top (design rule 8). It
+ * shakes in once, like the guesser's own box (not with reduced motion).
+ */
+function MissFlash({ miss, reduceMotion }: { miss: GameMiss; reduceMotion: boolean }) {
+  const p = POKEDEX_BY_ID.get(miss.pokemonId)
+  const name = p?.name ?? `#${miss.pokemonId}`
+  const short = missShortReason(miss.why, miss.reason, name)
+  return (
+    <div
+      aria-hidden="true"
+      className={`ds-box relative z-10 flex min-w-0 items-center gap-1.5 px-3 py-2 [grid-area:1/1] sm:gap-2 sm:px-4 ${reduceMotion ? '' : 'party-shake'}`}
+      data-testid="party-miss"
+      data-pokemon-id={miss.pokemonId}
+      data-player={miss.playerId}
+    >
+      <SpriteImg sources={iconSources(p ?? { id: miss.pokemonId, dexNumber: miss.pokemonId })} crop={24} alt="" width={40} height={40} className="h-10 w-10 shrink-0" />
+      <div className="min-w-0 flex-1">
+        <p className="tx-8 leading-4 break-words text-ds-frame">{miss.nickname} guessed</p>
+        <p className="tx-10 leading-5 break-words line-through decoration-2" data-testid="party-miss-name">
+          {name}
+        </p>
+        <p className="flex items-start gap-1 tx-9 leading-4 text-ds-red-dark" data-testid="party-miss-reason">
+          <ResultMark kind="mismatch" scale={2} className="mt-px shrink-0" />
+          <span className="min-w-0 break-words">{short}</span>
+        </p>
+      </div>
     </div>
   )
 }

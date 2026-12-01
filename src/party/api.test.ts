@@ -40,6 +40,7 @@ describe('createPartyApi', () => {
     await api.settings(auth, { lives: 2, start_tier: 'easy', turn_time: 15 })
     await api.start(auth)
     await api.answer(auth, 25)
+    await api.miss(auth, 7)
     await api.remove(auth, 'x')
     await api.leave(auth)
     await api.playAgain(auth)
@@ -51,6 +52,7 @@ describe('createPartyApi', () => {
       { action: 'settings', ...auth, lives: 2, start_tier: 'easy', turn_time: 15 },
       { action: 'start', ...auth },
       { action: 'answer', ...auth, pokemon_id: 25 },
+      { action: 'miss', ...auth, pokemon_id: 7 },
       { action: 'remove', ...auth, target_id: 'x' },
       { action: 'leave', ...auth },
       { action: 'play_again', ...auth },

@@ -11,7 +11,7 @@ import type { Pokemon } from '../../src/types/pokemon.ts'
  *
  * The host (desktop) creates a room, the guest (phone) joins by the invite link at once, the host must see them
  * without a reload, picks 4 lives and starts.
- * Round 1: a wrong answer (costs time only), then a valid answer from each player clears the lap. Later rounds get a
+ * Round 1: a wrong answer (costs time only; the other player sees it flash live), then a valid answer from each player clears the lap. Later rounds get a
  * forced 5 s timer. A turn that runs out costs a life but no longer ends the round (the full-lap rule):
  * Round 2: the first player runs out (no "Also fit", same category), the second answers: round over, new category.
  * Round 3: the first answers, the second runs out on the lap's last turn: "Round over." and the same three "Also fit"
@@ -235,8 +235,24 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
     const page = pageOf(first)
     await say(page, misfit)
     await expect(page.getByTestId('party-wrong')).toHaveText(misfitReason)
+    // The other player sees the wrong guess live at the turn area: who, the Pokémon (struck through) and the short
+    // reason. It's never added to the answers list, and the guesser's own screen doesn't flash it.
+    const flash = pageOf(second).getByTestId('party-miss')
+    await expect(flash).toBeVisible({ timeout: 10_000 })
+    await expect(flash).toHaveAttribute('data-pokemon-id', String(misfit.id))
+    await expect(flash).toContainText(`${nameOf(first)} guessed`)
+    await expect(pageOf(second).getByTestId('party-miss-name')).toHaveText(misfit.name)
+    const short = misfitCheck.ok ? '' : misfitCheck.why === 'used' ? 'already said' : misfitReason.slice(misfit.name.length + 1).replace(/^isn't /, 'not ')
+    await expect(pageOf(second).getByTestId('party-miss-reason')).toHaveText(short)
+    await expect(page.getByTestId('party-miss')).toHaveCount(0)
+    await expect(pageOf(second).getByTestId('party-answers')).not.toContainText(misfit.name)
+    const misses = await rest<{ pokemon_id: number; player_id: string; why: string }[]>(
+      `party_misses?room_id=eq.${roomId}&select=pokemon_id,player_id,why`,
+    )
+    expect(misses).toEqual([{ pokemon_id: misfit.id, player_id: first, why: misfitCheck.ok ? '' : misfitCheck.why }])
     // Still this player's turn, with no life lost.
     expect((await getRoom(roomId)).turn_no).toBe(r1.turn_no)
+    expect(await rest<{ lives: number }[]>(`party_players?room_id=eq.${roomId}&lives=eq.4&select=lives`)).toHaveLength(2)
     await say(page, firstAnswer)
   }
   // The second player's turn starts and their page sends the queued good answer on its own, skipping the misfit with a
@@ -259,6 +275,9 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
     { pokemon_id: firstAnswer.id, player_id: first },
     { pokemon_id: queued.id, player_id: second },
   ])
+  // The queued misfit the second player's page skipped was never sent, so it isn't a wrong guess anyone saw.
+  expect(await rest<unknown[]>(`party_misses?room_id=eq.${roomId}&select=id`)).toHaveLength(1)
+  await expect(pageOf(first).getByTestId('party-miss')).toHaveCount(0)
   // The queue is empty now (and stays so: the category changed).
   await expect(pageOf(second).getByTestId('party-queue').locator('button')).toHaveCount(0)
   // The starter rotates: round 2 is started by the other player, not by whoever finished the lap (round 1's starter again).

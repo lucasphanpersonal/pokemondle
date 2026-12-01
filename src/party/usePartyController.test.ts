@@ -71,6 +71,16 @@ describe('toGameView', () => {
     expect(view.left).toBeGreaterThan(0)
   })
 
+  it("carries this round's newest wrong guess, named by its player", () => {
+    const miss = { id: 3, room_id: 'r', game_no: 1, round: 2, turn_no: 5, player_id: 'b', pokemon_id: 7, species: 7, why: 'part' as const, reason: "Squirtle isn't a Fire type", created_at: '' }
+    const players = [player('a', 0), player('b', 1)]
+    expect(toGameView('KPZW', room, players, category, [], 'a', 123, null, null, miss)!.miss).toEqual({
+      id: '3', playerId: 'b', nickname: 'B', pokemonId: 7, why: 'part', reason: "Squirtle isn't a Fire type", turnNo: 5,
+    })
+    expect(toGameView('KPZW', room, players, category, [], 'a', 123, null, null, { ...miss, round: 1 })!.miss).toBeNull()
+    expect(toGameView('KPZW', room, players, category, [], 'a', 123)!.miss).toBeNull()
+  })
+
   it('carries the lead-in end (starts_at in local time) to the screen', () => {
     expect(toGameView('KPZW', room, [player('a', 0)], category, [], 'a', 123, null, 77)!.startsAt).toBe(77)
     expect(toGameView('KPZW', room, [player('a', 0)], category, [], 'a', 123)!.startsAt).toBeNull()
