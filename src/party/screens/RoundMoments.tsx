@@ -37,12 +37,15 @@ const ART_SCALE = '[--art:2] lg:[--art:3]'
 const px = (n: number) => `calc(var(--art) * ${n}px)`
 const voltorb = `calc((var(--art) - 1) * ${TIMER_CROP}px)`
 
-/** The art column: Voltorb (the timer) swelling, a burst frame, or the smoke left once it's spent. */
+/**
+ * The art column: Voltorb (the timer) swelling, a burst frame, or once it's spent the burst's last frame, a fireball on a
+ * smoke cloud. Reduced motion shows only that still.
+ */
 function BurstArt({ art, reduceMotion, className = '' }: { art: TimeUpFrame['art']; reduceMotion: boolean; className?: string }) {
   let svg
-  if (art.kind === 'swell' || reduceMotion) {
-    // Voltorb, still (it never blinks), swelling just before it goes. Reduced motion shows only this still.
-    const swell = art.kind === 'swell' && !reduceMotion ? art.swell : 1
+  if (art.kind === 'swell' && !reduceMotion) {
+    // Voltorb, still (it never blinks), swelling just before it goes.
+    const swell = art.swell
     svg = (
       <SpriteImg
         sources={iconSources(TIMER_POKEMON)}
@@ -61,7 +64,7 @@ function BurstArt({ art, reduceMotion, className = '' }: { art: TimeUpFrame['art
       />
     )
   } else {
-    const frame = art.kind === 'burst' ? art.frame : BURST_FRAMES - 1
+    const frame = art.kind === 'burst' && !reduceMotion ? art.frame : BURST_FRAMES - 1
     svg = (
       <svg viewBox={`0 0 ${BURST_W} ${BURST_H}`} shapeRendering="crispEdges" style={{ width: px(BURST_W), height: px(BURST_H) }} className="block">
         {burstPaths(frame).map((p, i) => (
