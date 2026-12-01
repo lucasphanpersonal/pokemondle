@@ -99,7 +99,8 @@ Time's up and the **end of a round** play over the category card on every screen
 `party_rooms.last_event` (so everyone sees them, not only the player whose time ran out), and once each however
 often or late the event arrives (`moments.ts`: a round's end is keyed by game and round, a time's up by its turn too, since
 a round can have several; an event already there when the screen opens is not replayed). **Time's up** (about 2.5 s):
-Voltorb swells and bursts in a pixel explosion drawn in code (`burstGrid` in `burstArt.ts`) with a pop, and
+Voltorb swells and bursts in a pixel explosion drawn in code (`burstGrid` in `burstArt.ts`: a fireball that settles onto a
+smoke cloud, which stays once the burst is spent) with a pop, and
 "Time's up! Brock lost a life." (or "…is out!", "You…" on their own screen) types out. Mid-lap that's all, and play goes
 on in the same category (no "Also fit": those answers are still in play). On the lap's last turn the text adds "Round
 over." and "Also fit:" shows three answers that fit and nobody said, picked by `alsoFit` with a seed every screen
@@ -116,7 +117,7 @@ answer comes from the round's `party_answers` rows this browser has (the event n
 just after the event, the playing banner fills it in. After a round's end the new category card slides in. The panel
 covers the card's place and takes at most half of the gaps above and below it, so the turn box and search box never
 move and the next player can answer at once: a moment never blocks input. Reduced motion
-skips the swell, burst, typing and slide and shows the text states as they are. The **game over** screen
+skips the swell, burst, typing and slide and shows the text states as they are (time's up shows the burst's last frame, still). The **game over** screen
 (`screens/GameOverScreen.tsx`, `GameOverView` in `types.ts`) shows the winner's sprite and name, the time's up that
 ended the game once more, a table of answers given and lives lost per player (players who left are listed as "Left"),
 and the hardest category anyone cleared (`party_categories.result = 'cleared'`, highest tier, then the latest round);

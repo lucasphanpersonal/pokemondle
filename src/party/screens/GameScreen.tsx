@@ -336,17 +336,21 @@ export function GameScreen({ view, onAnswer, onLeave, onTimeUp, busy, error, hea
   const shownAnswers = ended ? ended.answers : view.answers
 
   // On a phone the keyboard takes the bottom of the screen: once it is up, keep the box in view, with the turn's words
-  // (which name the category) above it when they fit.
+  // (which name the category) above it when they fit. The visible area is the visual viewport: iOS Safari doesn't
+  // shrink the layout viewport (innerHeight) for the keyboard, it only overlays it.
   const turnRef = useRef<HTMLDivElement>(null)
   const keepBoxInView = () => {
     setTimeout(() => {
       const turnBox = turnRef.current
       const box = turnBox?.querySelector('[data-testid=party-search]')
       if (!turnBox || !box) return
-      const top = turnBox.getBoundingClientRect().top - 8
-      const { bottom } = box.getBoundingClientRect()
-      if (top >= 0 && bottom <= window.innerHeight) return
-      if (bottom - top <= window.innerHeight) window.scrollBy({ top })
+      const vv = window.visualViewport
+      const viewTop = vv?.offsetTop ?? 0
+      const viewHeight = vv?.height ?? window.innerHeight
+      const top = turnBox.getBoundingClientRect().top - 8 - viewTop
+      const bottom = box.getBoundingClientRect().bottom - viewTop
+      if (top >= 0 && bottom <= viewHeight) return
+      if (bottom - top <= viewHeight) window.scrollBy({ top })
       else box.scrollIntoView({ block: 'nearest' })
     }, KEYBOARD_MS)
   }
@@ -434,7 +438,7 @@ export function GameScreen({ view, onAnswer, onLeave, onTimeUp, busy, error, hea
           <p className={`text-center tx-9 leading-4 text-ds-red-dark ${wrong ? '' : 'sr-only'}`} role="alert" data-testid="party-wrong">
             {wrong?.reason ?? ''}
           </p>
-          {canQueue && <QueueChips ids={queue.ids} onRemove={unqueue} />}
+          {canQueue && <QueueChips ids={queue.ids} onRemove={unqueue} hint={queueOpen} />}
           <p className={`text-center tx-9 leading-4 ${noteState ? '' : 'sr-only'}`} role="status" data-testid="party-queue-note">
             {noteState?.text ?? ''}
           </p>
@@ -503,9 +507,13 @@ interface PlayerRailProps {
 }
 
 /**
- * The players in turn order. The active one is pressed in and marked with the timer icon and "Turn" (the countdown itself
- * sits by the search box, near the card, on every turn); out players are greyed with ✕ OUT. Phones scroll it sideways;
- * from 768 px it wraps, so everyone shows.
+ * The players in turn order, as cards with the same rows (sprite, a two-line name, hearts, a status line), so names and
+ * hearts line up across the rail.
+ * - The player whose turn it is: pressed in, with the still timer icon and "Turn". The countdown itself sits by the
+ *   search box on every turn, so the rail passes no deadline.
+ * - Your own card: a "YOU" tag in its corner and a heavier frame (`.party-me`).
+ * - Out players: greyed, with ✕ OUT.
+ * Phones scroll it sideways (keeping the active player in view); from 768 px it wraps, so everyone shows.
  */
 const PlayerRail = memo(function PlayerRail({ players, startLives, seconds, reduceMotion }: PlayerRailProps) {
   const railRef = useRef<HTMLOListElement>(null)
@@ -545,7 +553,8 @@ function RailTile({
 }: {
   player: RailPlayer
   startLives: number
-  /** The live countdown on someone else's turn; null shows the timer as a plain icon (your own turn). */
+  /** A live countdown to show small on the card, or null for the still icon (the rail always passes null now: the
+   * countdown sits by the search box). */
   deadlineAt: number | null
   seconds: number
   reduceMotion: boolean
@@ -638,19 +647,23 @@ function Lives({ lives, lost, label }: { lives: number; lost: number; label: str
 
 /**
  * Your queued answers, in the order they'll be tried: small chips under the box, each a button that takes it out. With
- * none queued, one line says what the queue is for (the row keeps its height, so the rail doesn't jump).
+ * none queued, one line says what the queue is for while it's open (others' turns); on your own turn the line is hidden
+ * but keeps its place, so the rail doesn't jump between turns. The label is visible from 640 px and screen-reader-only
+ * on phones (still in the accessibility tree, so it names the list).
  */
-function QueueChips({ ids, onRemove }: { ids: number[]; onRemove: (id: number) => void }) {
+function QueueChips({ ids, onRemove, hint }: { ids: number[]; onRemove: (id: number) => void; hint: boolean }) {
   return (
     <div className="flex min-h-11 flex-wrap items-center justify-center gap-1.5 sm:gap-2" data-testid="party-queue">
       {ids.length === 0 ? (
-        <p className="text-center tx-9 leading-4 text-ds-frame">Queue up to {QUEUE_MAX} answers for your turn.</p>
+        <p className={`text-center tx-9 leading-4 text-ds-frame ${hint ? '' : 'invisible'}`} aria-hidden={hint ? undefined : true} data-testid="party-queue-hint">
+          Queue up to {QUEUE_MAX} answers for your turn.
+        </p>
       ) : (
         <>
           <p className="tx-9 leading-4 max-sm:sr-only" id="party-queue-title">
             Queued:
           </p>
-          <ol className="contents" aria-labelledby="party-queue-title">
+          <ol className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2" aria-labelledby="party-queue-title">
             {ids.map((id, i) => {
               const p = POKEDEX_BY_ID.get(id)
               const name = p?.name ?? `#${id}`
