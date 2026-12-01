@@ -17,6 +17,7 @@ import { draftSettled, latestOnly, sameSettings, type SettingsDraft } from './op
 import { clearSession, decideRejoin, readSession, writeSession, type PartySession } from './session.ts'
 import {
   deadlineLocalMs,
+  startsAtLocalMs,
   initialPartyState,
   partyReducer,
   selectAnswersThisRound,
@@ -469,6 +470,8 @@ export function useParty(routeCode: string | null) {
     answers: selectAnswersThisRound(state),
     /** The turn deadline in this browser's clock (epoch ms), or null. */
     deadlineAt: deadlineLocalMs(room, clock.offsetMs),
+    /** When the lead-in ends ("Go!") in this browser's clock, or null. */
+    startsAt: startsAtLocalMs(room, clock.offsetMs),
     clockOffsetMs: clock.offsetMs,
     host,
     join,

@@ -2,6 +2,8 @@
 -- One transaction, rolled back at the end. now() is fixed in a transaction, so a deadline is exactly now() + seconds.
 begin;
 select no_plan();
+-- No lead-in, so a deadline is now() + the turn time (the lead-in is checked separately at the end of play again).
+select set_config('party.lead_seconds', '0', true);
 
 create temp table ctx (room uuid, pid uuid primary key, token text, name text);
 
@@ -96,7 +98,12 @@ update public.party_rooms set status = 'over', turn_player_id = null where id = 
 select is(public.party_play_again((select id from rt), pg_temp.pid((select id from rt), 'Ash'),
   pg_temp.tok(pg_temp.pid((select id from rt), 'Ash')))->>'ok', 'true', 'play again');
 select is((pg_temp.room((select id from rt))).turn_time, 30::smallint, 'play again keeps the turn time');
+-- This time with a 3 s lead-in (migration 20261201180000): the timer still runs the full 30 s after Go.
+select set_config('party.lead_seconds', '3', true);
 select is(pg_temp.start((select id from rt), 'Ash')->>'ok', 'true', 'second game starts');
+select is((pg_temp.room((select id from rt))).starts_at, now() + interval '3 seconds', 'with a 3 s lead-in');
+select is((pg_temp.room((select id from rt))).deadline, now() + interval '33 seconds', 'the deadline is starts_at + 30 s');
+select set_config('party.lead_seconds', '0', true);
 select ok(not exists (select 1 from public.party_categories c where c.room_id = (select id from rt)
   and c.game_no = (pg_temp.room((select id from rt))).game_no and c.seconds <> 30), 'the second game is 30 s too');
 

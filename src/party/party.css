@@ -94,8 +94,22 @@
   animation: party-slide-in 240ms steps(4, end) both;
 }
 
+/* The lead-in's digit pops in: it starts a little big and settles, in three pixel steps. */
+@keyframes party-count-pop {
+  from {
+    transform: scale(1.4);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+.party-count-pop {
+  animation: party-count-pop 240ms steps(3, end) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .party-shake,
+  .party-count-pop,
   .party-slide-in {
     animation: none;
   }

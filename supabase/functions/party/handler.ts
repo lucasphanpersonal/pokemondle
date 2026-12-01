@@ -94,6 +94,7 @@ export const ERROR_STATUS: Record<string, number> = {
   too_few_players: 409,
   already_used: 409,
   too_late: 409,
+  not_yet: 409,
   bad_nickname: 400,
   bad_settings: 400,
   bad_deck: 400,

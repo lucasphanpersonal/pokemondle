@@ -52,6 +52,8 @@ export interface RoomRow {
   /** The host's turn time: seconds for every turn (migration 20261201190000; missing before it, read as 20). */
   turn_time?: number
   turn_started_at: string | null
+  /** The lead-in's end in SERVER time (migration 20261201180000): the turn's timer starts here; answers before it are refused. */
+  starts_at?: string | null
   /** Postgres timestamp (ISO string) in SERVER time; see deadlineLocalMs. */
   deadline: string | null
   winner_id: string | null
@@ -204,7 +206,7 @@ function stable(v: unknown): string {
 
 const ROOM_FIELDS = ['id', 'host_id', 'status', 'lives', 'start_tier', 'game_no', 'round', 'category_no', 'turn_player_id',
   'turn_no', 'turn_seconds', 'turn_time', 'winner_id'] as const
-const ROOM_TIMES = ['turn_started_at', 'deadline', 'last_activity'] as const
+const ROOM_TIMES = ['turn_started_at', 'starts_at', 'deadline', 'last_activity'] as const
 
 /** The same version of the room (timestamps compared as instants: a reply and Realtime may format them differently). */
 export function sameRoom(a: RoomRow, b: RoomRow): boolean {
@@ -430,6 +432,13 @@ export function selectAnswersThisRound(s: PartyState): AnswerRow[] {
 export function deadlineLocalMs(room: RoomRow | null, clockOffsetMs: number): number | null {
   if (!room?.deadline || room.status !== 'playing') return null
   const t = Date.parse(room.deadline)
+  return Number.isFinite(t) ? t - clockOffsetMs : null
+}
+
+/** When the turn's lead-in ends ("Go!") in this browser's clock, in epoch ms, or null (no game running, or an older room row). */
+export function startsAtLocalMs(room: RoomRow | null, clockOffsetMs: number): number | null {
+  if (!room?.starts_at || room.status !== 'playing') return null
+  const t = Date.parse(room.starts_at)
   return Number.isFinite(t) ? t - clockOffsetMs : null
 }
 

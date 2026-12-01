@@ -122,6 +122,8 @@ export function friendlyError(error: string): string {
       return "It's not your turn."
     case 'too_late':
       return 'Too late!'
+    case 'not_yet':
+      return 'Not yet! Wait for Go.'
     case 'already_used':
       return 'Someone just said that one.'
     case 'bad_token':

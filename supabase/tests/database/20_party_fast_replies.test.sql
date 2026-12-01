@@ -2,6 +2,8 @@
 -- party_settings and party_apply_answer return. One transaction, rolled back at the end.
 begin;
 select no_plan();
+-- now() is fixed inside a transaction, so no lead-in here (41_party_lead_in.test.sql covers it).
+select set_config('party.lead_seconds', '0', true);
 
 -- A lobby: host Ash, guest Misty.
 create temp table t as

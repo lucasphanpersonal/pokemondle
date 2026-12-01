@@ -9,6 +9,9 @@ import { playSound } from '../../lib/sound.ts'
 import type { Pokemon } from '../../types/pokemon.ts'
 import {
   checkLocally,
+  GO_MS,
+  leadIn,
+  leadInLocked,
   livesText,
   nextTick,
   railPlayers,
@@ -70,6 +73,54 @@ export interface GameScreenProps {
 
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+
+/** True until `startsAt` (the end of the lead-in, local epoch ms): the box is locked and the timer idle. */
+function useLeadInLocked(startsAt: number | null | undefined): boolean {
+  const [mountedAt] = useState(Date.now)
+  const [openFor, setOpenFor] = useState<number | null>(null)
+  useEffect(() => {
+    if (startsAt === null || startsAt === undefined) return
+    const t = setTimeout(() => setOpenFor(startsAt), Math.max(0, startsAt - Date.now()) + 5)
+    return () => clearTimeout(t)
+  }, [startsAt])
+  return leadInLocked(startsAt, mountedAt) && openFor !== startsAt
+}
+
+/**
+ * "3, 2, 1, Go!" over the category card before a round's first turn (the server's starts_at, in this browser's clock). It
+ * covers the card's place (the category stays in the turn box's sentence below, so it can be read all along).
+ * It draws nothing while a round-end moment is still playing (`hidden`) or before the count; Go! stays a moment after the
+ * timer starts and never blocks input. Reduced motion: the same text, with no pop. Its own 50 ms clock, so only it redraws.
+ */
+function LeadInCount({ startsAt, hidden, reduceMotion }: { startsAt: number | null | undefined; hidden: boolean; reduceMotion: boolean }) {
+  // Its clock runs from the screen's first draw of this lead-in until Go! has been up for GO_MS.
+  const [doneFor, setDoneFor] = useState<number | null>(null)
+  useEffect(() => {
+    if (startsAt === null || startsAt === undefined) return
+    const t = setTimeout(() => setDoneFor(startsAt), Math.max(0, startsAt + GO_MS - Date.now()) + 50)
+    return () => clearTimeout(t)
+  }, [startsAt])
+  const now = useNow(startsAt !== null && startsAt !== undefined && doneFor !== startsAt)
+  const state = leadIn(startsAt, now)
+  const text = state?.kind === 'count' ? String(state.digit) : state?.kind === 'go' ? 'Go!' : null
+  useEffect(() => {
+    if (text !== null && !hidden) playParty(text === 'Go!' ? 'chime' : 'tick')
+  }, [text, hidden])
+  if (hidden || text === null) return null
+  return (
+    <div className="pointer-events-none absolute inset-0 z-20" data-testid="party-countdown" data-count={text}>
+      <p
+        key={text}
+        role="status"
+        className={`bevel bevel-paper grid h-full w-full place-items-center px-4 text-center leading-none ${text === 'Go!' ? 'tx-32' : 'tx-40'} ${
+          reduceMotion ? '' : 'party-count-pop'
+        }`}
+      >
+        {text}
+      </p>
+    </div>
+  )
+}
 
 /** Whether `turn`'s deadline has passed: a timeout at the deadline flips it, so nothing polls the clock for it. */
 function useExpired(turn: string, deadlineAt: number | null): boolean {
@@ -137,6 +188,9 @@ export function GameScreen({ view, onAnswer, onLeave, onTimeUp, busy, error, hea
     [view.players, view.turnPlayerId, view.meId, view.startLives],
   )
   const expired = useExpired(turnKey, view.deadlineAt)
+  // Until Go the box is locked and the timer is a still icon; the timer and its ticks start at starts_at.
+  const locked = useLeadInLocked(view.startsAt)
+  const timerAt = locked ? null : view.deadlineAt
   // Leaving mid-game can't be undone, so a player still in asks first (one stray tap on a phone shouldn't end their game).
   const [askLeave, setAskLeave] = useState(false)
   const stillIn = rail.some((p) => p.isMe && !p.out)
@@ -177,7 +231,7 @@ export function GameScreen({ view, onAnswer, onLeave, onTimeUp, busy, error, hea
   // After an answer is sent the box stays locked for the rest of the turn (a valid one moves the turn on), unless the
   // server refuses it.
   const [sentFor, setSentFor] = useState<string | null>(null)
-  const live = turn.mine && view.deadlineAt !== null && !expired && sentFor !== turnKey
+  const live = turn.mine && timerAt !== null && !expired && sentFor !== turnKey
 
   const onGuess = (pokemon: Pokemon): GuessResult => {
     if (!live) return 'game-over'
@@ -199,11 +253,11 @@ export function GameScreen({ view, onAnswer, onLeave, onTimeUp, busy, error, hea
 
   return (
     <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,1fr)_18rem] md:items-start" data-screen="game">
-      <TurnEvents turn={turnKey} deadlineAt={view.deadlineAt} seconds={view.seconds} onTimeUp={handleTimeUp} />
+      <TurnEvents turn={turnKey} deadlineAt={timerAt} seconds={view.seconds} onTimeUp={handleTimeUp} />
       <PlayerRail
         players={rail}
         startLives={view.startLives}
-        deadlineAt={view.deadlineAt}
+        deadlineAt={timerAt}
         seconds={view.seconds}
         reduceMotion={reduceMotion}
         mineTurn={turn.mine}
@@ -226,6 +280,7 @@ export function GameScreen({ view, onAnswer, onLeave, onTimeUp, busy, error, hea
               headingRef={headingRef}
             />
           </div>
+          <LeadInCount startsAt={view.startsAt} hidden={moment !== null} reduceMotion={reduceMotion} />
           {moment?.kind === 'timeout' && (moment.end === null || moment.end.kind === 'timeout') && (
             <TimeUpPanel
               key={`moment-${moment.id}`}
@@ -257,7 +312,7 @@ export function GameScreen({ view, onAnswer, onLeave, onTimeUp, busy, error, hea
           <div className="flex items-stretch gap-1.5 sm:gap-2">
             {turn.mine && (
               <div className="ds-box flex shrink-0 items-center justify-center px-2 py-1">
-                <TurnTimer deadlineAt={view.deadlineAt} seconds={view.seconds} size="big" showSeconds="below" reduceMotion={reduceMotion} />
+                <TurnTimer deadlineAt={timerAt} seconds={view.seconds} size="big" showSeconds="below" reduceMotion={reduceMotion} />
               </div>
             )}
             <p className="ds-box flex min-w-0 flex-1 items-center px-3 py-2 tx-10 leading-5 sm:px-4" role="status" data-testid="party-prompt">
@@ -272,7 +327,7 @@ export function GameScreen({ view, onAnswer, onLeave, onTimeUp, busy, error, hea
               guessedIds={NO_IDS}
               onGuess={onGuess}
               disabled={!live}
-              doneText={turn.mine ? (expired ? 'Time’s up!' : 'Sending…') : turn.waiting}
+              doneText={turn.mine ? (locked ? 'Get ready…' : expired ? 'Time’s up!' : 'Sending…') : turn.waiting}
               focusWhenEnabled
               pickSound={false}
               // Not "Who's that Pokémon?": nothing is hidden here, the player names any Pokémon that fits the category.
