@@ -114,3 +114,16 @@
     animation: none;
   }
 }
+
+/*
+ * Your own rail card: a heavier ink frame (4 px instead of the bevel's 2 px; the bevel's edges move in to match), with
+ * the "YOU" tag in its corner, so it never relies on colour alone.
+ */
+.party-me.bevel {
+  box-shadow:
+    inset 0 0 0 4px var(--color-ds-ink),
+    inset 0 8px 0 0 var(--bevel-top),
+    inset 0 -8px 0 0 var(--bevel-bottom),
+    inset 6px 0 0 0 var(--side),
+    inset -6px 0 0 0 var(--side);
+}

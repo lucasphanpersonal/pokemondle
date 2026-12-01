@@ -3,7 +3,7 @@ import { alsoFit } from '../lib/party/categories.ts'
 import type { Category } from '../lib/party/types.ts'
 import type { Pokemon } from '../types/pokemon.ts'
 import type { RoomEvent } from './state.ts'
-import type { ClearedEnd, GameOverView, ResultPlayer, RoundEnd, RoundOverEnd, TimeoutEnd } from './types.ts'
+import type { ClearedEnd, GameAnswer, GameOverView, ResultPlayer, RoundEnd, RoundOverEnd, TimeoutEnd } from './types.ts'
 
 /*
  * Pure helpers for time's up, the end of a round (cleared, or over with a failure in it) and the game over screen. No
@@ -25,7 +25,7 @@ import type { ClearedEnd, GameOverView, ResultPlayer, RoundEnd, RoundOverEnd, Ti
 
 /** Time's up lasts about 2.5 s from the burst. */
 export const TIMEUP_MS = 2500
-/** Round cleared (and round over) lasts about 1.5 s. */
+/** Round cleared (and round over) lasts about 1.5 s (the server adds as much before the next lead-in starts). */
 export const CLEARED_MS = 1500
 /** Voltorb swells for this long before it bursts (it never blinks). */
 export const SWELL_MS = 300
@@ -67,9 +67,25 @@ export interface RoundEndSource {
   /** The game's dealt categories (party_categories). */
   categories: readonly { deck_no: number; parts: Category; tier: TierId }[]
   /** The game's answers, any round (party_answers). */
-  answers: readonly { round: number; pokemon_id: number }[]
+  answers: readonly { id: number; round: number; pokemon_id: number; player_id: string }[]
   /** The tier of the round being played now. */
   currentTier: TierId
+}
+
+/**
+ * Round `round`'s answers as this browser has them, newest first (by party_answers.id), with who said them. A round's
+ * end keeps them on screen after the room has moved on, and names the answer that ended it.
+ */
+export function roundAnswers(src: Pick<RoundEndSource, 'players' | 'answers'>, round: number): GameAnswer[] {
+  return src.answers
+    .filter((a) => a.round === round)
+    .sort((a, b) => b.id - a.id)
+    .map((a) => ({
+      id: String(a.id),
+      pokemonId: a.pokemon_id,
+      playerId: a.player_id,
+      nickname: src.players.find((p) => p.id === a.player_id)?.nickname ?? 'Someone',
+    }))
 }
 
 /**
@@ -79,6 +95,7 @@ export interface RoundEndSource {
 export function toRoundEnd(event: RoomEvent | null | undefined, src: RoundEndSource): RoundEnd | null {
   if (!event) return null
   const categoryOf = (deckNo: number) => src.categories.find((c) => c.deck_no === deckNo) ?? null
+  const answers = 'round' in event ? roundAnswers(src, event.round) : []
   if (event.kind === 'timeout') {
     const category = categoryOf(event.deck_no)
     return {
@@ -97,6 +114,7 @@ export function toRoundEnd(event: RoomEvent | null | undefined, src: RoundEndSou
       // else the answers this browser received.
       saidIds: Array.isArray(event.said) ? event.said : src.answers.filter((a) => a.round === event.round).map((a) => a.pokemon_id),
       seed: alsoFitSeed(src.roomId, src.gameNo, event.round),
+      answers,
     }
   }
   if (event.kind === 'cleared') {
@@ -105,6 +123,8 @@ export function toRoundEnd(event: RoomEvent | null | undefined, src: RoundEndSou
       key: roundEndKey(src.gameNo, event.round),
       round: event.round,
       exhausted: event.exhausted === true,
+      last: answers.find((a) => a.playerId === event.player_id) ?? null,
+      answers,
       fromTier: categoryOf(event.deck_no)?.tier ?? null,
       toTier: src.currentTier,
     }
@@ -115,6 +135,8 @@ export function toRoundEnd(event: RoomEvent | null | undefined, src: RoundEndSou
       key: roundEndKey(src.gameNo, event.round),
       round: event.round,
       exhausted: event.exhausted === true,
+      last: answers.find((a) => a.playerId === event.player_id) ?? null,
+      answers,
       fails: typeof event.fails === 'number' ? event.fails : 1,
       fromTier: categoryOf(event.deck_no)?.tier ?? null,
       toTier: src.currentTier,
@@ -165,6 +187,15 @@ export function clearedText(end: Pick<ClearedEnd, 'exhausted' | 'fromTier' | 'to
   const tierWords = changed ? `Now: ${PARTY_TIERS.find((t) => t.id === end.toTier)?.name ?? end.toTier}` : null
   const ran = end.exhausted ? 'No answers left!' : null
   return { title: 'Round cleared!', detail: [ran, tierWords].filter(Boolean).join(' ') || null }
+}
+
+/**
+ * The answer that ended a round, for its banner: "Brock: Charizard", or "You: Charizard" on the answerer's own screen.
+ * `byId` is the dataset by id; an id it doesn't know reads "#id".
+ */
+export function lastAnswerText(last: Pick<GameAnswer, 'pokemonId' | 'playerId' | 'nickname'>, meId: string, byId: ReadonlyMap<number, Pick<Pokemon, 'name'>>): string {
+  const who = last.playerId === meId ? 'You' : last.nickname
+  return `${who}: ${byId.get(last.pokemonId)?.name ?? `#${last.pokemonId}`}`
 }
 
 /**
@@ -232,7 +263,13 @@ export function momentReducer(state: MomentState, action: MomentAction): MomentS
     }
     case 'event': {
       const end = action.end
-      if (!end || state.seen.includes(end.key)) return state
+      if (!end) return state
+      if (state.seen.includes(end.key)) {
+        // The same end again, re-read with more of the room's rows (the round's last answer can reach this browser just
+        // after the event): the playing moment takes the fuller copy, without starting over.
+        const cur = state.moment
+        return cur?.end?.key === end.key && JSON.stringify(cur.end) !== JSON.stringify(end) ? { ...state, moment: { ...cur, end } } : state
+      }
       const seen = [...state.seen.slice(-20), end.key]
       // Older than the round that just ended: a stale event (the screen missed rounds), skip it.
       if (end.round < action.round - 1) return { ...state, seen }
