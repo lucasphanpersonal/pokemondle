@@ -52,6 +52,7 @@ export function toGameView(
   meId: string,
   deadlineAt: number | null,
   roundEnd: RoundEnd | null = null,
+  startsAt: number | null = null,
 ): GameView | null {
   if (room.status !== 'playing' || !category) return null
   const byId = new Map(players.map((p) => [p.id, p]))
@@ -81,6 +82,7 @@ export function toGameView(
     turnPlayerId: room.turn_player_id,
     turnNo: room.turn_no,
     deadlineAt,
+    startsAt,
     seconds: room.turn_seconds ?? category.seconds,
     startLives: room.lives,
     answers: said,
@@ -162,7 +164,7 @@ export function usePartyController(routeCode: string | null): PartyScreenControl
   const roundEnd = useMemo(() => roundEndOf(party.state, party.category), [party.state, party.category])
   const game =
     session && room && me?.seat != null
-      ? toGameView(session.code, room, players, party.category, party.answers, session.player_id, party.deadlineAt, roundEnd)
+      ? toGameView(session.code, room, players, party.category, party.answers, session.player_id, party.deadlineAt, roundEnd, party.startsAt)
       : null
   // The results are for everyone in the room, seated or not (a late arrival who watched, or a host who never played).
   const over = useMemo(() => (session ? toGameOverView(session.code, party.state, session.player_id) : null), [session, party.state])

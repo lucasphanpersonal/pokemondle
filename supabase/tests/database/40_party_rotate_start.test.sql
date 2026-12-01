@@ -2,6 +2,8 @@
 -- (migration 20261201180000_party_rotate_start.sql). One transaction, rolled back at the end.
 begin;
 select no_plan();
+-- now() is fixed inside a transaction, so no lead-in here (41_party_lead_in.test.sql covers it).
+select set_config('party.lead_seconds', '0', true);
 
 create temp table ctx (room uuid, pid uuid primary key, token text, name text);
 
@@ -164,8 +166,8 @@ select is((select seat::int from public.party_players where id = pg_temp.turn((s
 select is((pg_temp.room((select id from r6))).round_starter, pg_temp.turn((select id from r6)), 'and are the round starter');
 
 -- ------------------------------------------------------------------ grants ----
-select ok(not has_function_privilege('anon', 'public.party__begin_round(uuid, int, uuid)', 'execute'), 'anon cannot call party__begin_round');
-select ok(not has_function_privilege('service_role', 'public.party__begin_round(uuid, int, uuid)', 'execute'),
+select ok(not has_function_privilege('anon', 'public.party__begin_round(uuid, int, uuid, interval)', 'execute'), 'anon cannot call party__begin_round');
+select ok(not has_function_privilege('service_role', 'public.party__begin_round(uuid, int, uuid, interval)', 'execute'),
   'service_role cannot call party__begin_round');
 select ok(has_function_privilege('service_role', 'public.party_start(uuid, uuid, text, jsonb)', 'execute'), 'party_start keeps its grants');
 

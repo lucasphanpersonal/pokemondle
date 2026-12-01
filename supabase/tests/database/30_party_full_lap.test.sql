@@ -2,6 +2,8 @@
 -- One transaction, rolled back at the end. now() is fixed in a transaction, so deadlines are moved by hand.
 begin;
 select no_plan();
+-- now() is fixed inside a transaction, so no lead-in here (41_party_lead_in.test.sql covers it).
+select set_config('party.lead_seconds', '0', true);
 
 create temp table ctx (room uuid, pid uuid primary key, token text, name text);
 

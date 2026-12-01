@@ -2,6 +2,8 @@
 -- now() is fixed for the whole transaction, so deadlines are moved by hand instead of sleeping.
 begin;
 select no_plan();
+-- now() is fixed inside a transaction, so no lead-in here (41_party_lead_in.test.sql covers it).
+select set_config('party.lead_seconds', '0', true);
 
 -- ---------------------------------------------------------------- helpers ----
 create temp table ctx (room uuid, pid uuid primary key, token text, name text);

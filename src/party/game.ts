@@ -212,3 +212,35 @@ export function nextRoundStarter(players: readonly Pick<GamePlayer, 'id' | 'out'
   }
   return null
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// The lead-in
+
+/** The count shows for this long before Go: 3, 2, 1 (the server's lead-in is 3 s, plus the round-end moment's time). */
+export const LEAD_COUNT_MS = 3000
+/** "Go!" stays up this long after the timer starts (it never blocks the box). */
+export const GO_MS = 700
+
+/** What the lead-in shows at `now` (local epoch ms) for a turn whose timer starts at `startsAt`. */
+export type LeadIn =
+  /** Before the count: a round-end moment is playing, or the deck is arriving. The box is locked, nothing is drawn. */
+  | { kind: 'wait' }
+  /** 3, 2 or 1. */
+  | { kind: 'count'; digit: number }
+  | { kind: 'go' }
+
+/**
+ * The lead-in before a round's first turn: null when there is none (no startsAt, a mid-lap turn, or Go was a while ago).
+ * The turn's box stays locked and its timer idle while it is wait or count (see leadInLocked).
+ */
+export function leadIn(startsAt: number | null | undefined, now: number): LeadIn | null {
+  if (startsAt === null || startsAt === undefined) return null
+  const left = startsAt - now
+  if (left > LEAD_COUNT_MS) return { kind: 'wait' }
+  if (left > 0) return { kind: 'count', digit: Math.max(1, Math.ceil(left / 1000)) }
+  return left > -GO_MS ? { kind: 'go' } : null
+}
+
+/** The box is locked and the timer not running until Go. */
+export const leadInLocked = (startsAt: number | null | undefined, now: number): boolean =>
+  startsAt !== null && startsAt !== undefined && startsAt > now

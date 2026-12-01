@@ -46,6 +46,9 @@ interface Room {
   category_no: number | null
   turn_player_id: string | null
   round_starter: string | null
+  starts_at: string | null
+  deadline: string | null
+  turn_seconds: number | null
   winner_id: string | null
   last_event: { kind: string; round?: number; player_id?: string; said?: number[]; out?: boolean; round_over?: boolean } | null
 }
@@ -107,7 +110,8 @@ const seatOf = async (page: Page) =>
 /** Types a name in the turn's search box and presses Enter (an exact name is the top suggestion). */
 async function say(page: Page, pokemon: Pokemon) {
   const box = page.getByLabel('Guess a Pokémon')
-  await expect(box).toBeEnabled()
+  // A new round opens with a 3 s lead-in (and the round-end moment before it), so allow for it.
+  await expect(box).toBeEnabled({ timeout: 15_000 })
   await box.fill(pokemon.name)
   await expect(page.getByRole('option').first()).toContainText(pokemon.name)
   await box.press('Enter')
@@ -166,6 +170,18 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
   const started = await waitRoom(roomId, (r) => r.status === 'playing' && r.round === 1, 'game started')
   psql(`update public.party_categories set seconds = ${SHORT_SECONDS} where room_id = '${roomId}' and game_no = ${started.game_no} and deck_no >= 2`)
   for (const p of [host.page, guest.page]) await expect(p.locator('[data-screen=game]')).toBeVisible()
+
+  // ---- The lead-in: the first turn's timer starts 3 s after Start, and both screens count 3, 2, 1, Go! until then.
+  expect(started.starts_at).not.toBeNull()
+  expect(Date.parse(started.deadline!) - Date.parse(started.starts_at!)).toBe(started.turn_seconds! * 1000)
+  await Promise.all(
+    [host.page, guest.page].map((p) => expect(p.getByTestId('party-countdown')).toBeVisible({ timeout: 5_000 })),
+  )
+  // The starter's box stays locked while it counts.
+  await expect(pageOf(started.turn_player_id).getByLabel('Guess a Pokémon')).toBeDisabled()
+  await Promise.all(
+    [host.page, guest.page].map((p) => expect(p.getByTestId('party-countdown')).toHaveCount(0, { timeout: 10_000 })),
+  )
 
   // ---- Round 1: a wrong answer costs time only, then each player answers and the lap clears.
   for (let i = 0; i < 2; i++) {

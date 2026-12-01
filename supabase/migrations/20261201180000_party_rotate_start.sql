@@ -20,15 +20,42 @@
 --     first one. Mid-lap turns still go to the next living player after whoever just played.
 --   * Within a round every turn has the same timer (the tier and seconds are per category), so rotating the starter
 --     evens out who gets the first, easiest pick.
--- Grants are unchanged (create or replace keeps them; party__begin_round has none, party_start is for service_role).
+-- party_start, party__fail and party_apply_answer keep their grants (create or replace); party__begin_round has none.
 
 alter table public.party_rooms
   add column round_starter uuid,
-  add column game_first_starter uuid;
+  add column game_first_starter uuid,
+  add column starts_at timestamptz;
+
+-- ------------------------------------------------------------------ lead-in ----
+-- Lucas, 2026-12-01: "I feel like the first person is starting with less time - there should be a countdown before the
+-- game starts". The first turn of a game and of every new round gets a lead-in before its timer starts:
+--   starts_at = now() + 3 s (+ a pause for the end-of-round moment the clients play), deadline = starts_at + seconds.
+-- Clients show "3, 2, 1, Go!" until starts_at (server clock) and the turn timer runs from there. Mid-lap turns (the turn
+-- passing on) have no lead-in: starts_at stays in the past. An answer that arrives before starts_at is REFUSED with
+-- 'not_yet' (not held: the box is locked until Go on every client, so an early one is a race or a hand-made request).
+-- The timeout and its 300 ms grace still work from the real deadline.
+-- The pause covers the moment played over the card first (time's up 2.5 s, round cleared / over 1.5 s; moments.ts), so
+-- the digits are not hidden behind it and the starter still gets a full 3, 2, 1.
+-- party.lead_seconds (a session setting, which only a direct database session can set, never the API) overrides the whole
+-- lead-in in seconds: the pgTAP tests set it to 0 because now() is fixed inside a transaction.
+create function public.party__lead(p_pause interval default '0') returns interval
+language sql stable set search_path = public, pg_temp
+as $$
+  select case
+    when nullif(current_setting('party.lead_seconds', true), '') is not null
+      then make_interval(secs => greatest(0, least(30, current_setting('party.lead_seconds', true)::numeric)))
+    else interval '3 seconds' + coalesce(p_pause, interval '0')
+  end
+$$;
+revoke all on function public.party__lead(interval) from public, anon, authenticated, service_role;
 
 -- ----------------------------------------------------------------- helpers ----
 
-create or replace function public.party__begin_round(p_room_id uuid, p_round int, p_starter uuid default null) returns void
+-- p_pause is extra lead-in for a moment the clients play first (see above). The room must be locked by the caller.
+drop function public.party__begin_round(uuid, int, uuid);
+create function public.party__begin_round(p_room_id uuid, p_round int, p_starter uuid default null, p_pause interval default '0')
+returns void
 language plpgsql set search_path = public, pg_temp
 as $$
 declare
@@ -38,6 +65,7 @@ declare
   v_seconds smallint;
   v_seat int;
   v_starter uuid;
+  v_start timestamptz := now() + public.party__lead(p_pause);
 begin
   select game_no into v_game from public.party_rooms where id = p_room_id;
   if p_starter is null then
@@ -61,8 +89,9 @@ begin
     round_starter = v_starter,
     turn_no = turn_no + 1,
     turn_seconds = v_seconds,
-    turn_started_at = now(),
-    deadline = now() + make_interval(secs => v_seconds),
+    starts_at = v_start,
+    turn_started_at = v_start,
+    deadline = v_start + make_interval(secs => v_seconds),
     round_turns = '{}',
     round_fails = 0,
     last_activity = now()
@@ -112,7 +141,7 @@ begin
 
   if v_round_over then
     -- The next round starts with the next player after this round's starter, not the one who failed.
-    perform public.party__begin_round(p_room_id, v_room.round + 1);
+    perform public.party__begin_round(p_room_id, v_room.round + 1, null, interval '2.5 seconds');
   else
     -- The next player in order after the failed one (it is never them: they had their turn).
     perform public.party__next_turn(p_room_id, public.party__next_active(p_room_id, v_p.seat));
@@ -142,6 +171,9 @@ begin
   if v_me.id is null then return public.party__err('bad_token'); end if;
   if v_room.status <> 'playing' then return public.party__err('not_playing'); end if;
   if v_room.turn_player_id is distinct from v_me.id then return public.party__err('not_your_turn'); end if;
+  if v_room.starts_at is not null and now() + public.party__grace() < v_room.starts_at then
+    return public.party__err('not_yet');
+  end if;
   if now() > v_room.deadline + public.party__grace() then
     return public.party__err('too_late') || jsonb_build_object('timeout', public.party__fail(p_room_id, v_me.id));
   end if;
@@ -168,7 +200,7 @@ begin
     v_result := case when v_room.round_fails > 0 then 'round_over' else 'cleared' end;
     update public.party_categories set result = case when v_result = 'cleared' then 'cleared' else 'failed' end
     where room_id = p_room_id and game_no = v_room.game_no and deck_no = v_room.category_no;
-    perform public.party__begin_round(p_room_id, v_room.round + 1);
+    perform public.party__begin_round(p_room_id, v_room.round + 1, null, interval '1.5 seconds');
     update public.party_rooms set last_event = jsonb_build_object(
       'kind', v_result, 'round', v_room.round, 'player_id', v_me.id, 'deck_no', v_room.category_no,
       'exhausted', v_exhausted and not v_lap, 'fails', v_room.round_fails)
@@ -253,3 +285,6 @@ begin
   return jsonb_build_object('ok', true, 'game_no', v_game, 'players', least(v_count, 8));
 end;
 $$;
+
+-- The new helper has no grants (Supabase grants execute on new functions by default: take it back).
+revoke all on function public.party__begin_round(uuid, int, uuid, interval) from public, anon, authenticated, service_role;

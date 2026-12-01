@@ -31,6 +31,8 @@
  * the last turn ran out) if somebody did. Either way the next category comes from the next round's tier, and the last
  * player with lives wins (the game over screen).
  *
+ *   &countdown=1          the round starts with the 3, 2, 1, Go! lead-in (also on each new round, after its moment)
+ *
  * The moments, 300 ms after the screen opens (they work with &freeze=1):
  *   &moment=timeout       the player whose turn it is runs out of time mid-lap and loses a life; play goes on in the
  *                         same category with the next player (no "Also fit"; &answers defaults to 0)
@@ -143,6 +145,7 @@ function gameFor(lobby: LobbyView, q: URLSearchParams): MockGame {
     return { id: `a${i}`, pokemonId: p.id, playerId: by.id, nickname: by.nickname }
   })
   const turnSecs = turnSecondsFor(q, tier.seconds)
+  const lead = q.get('countdown') === '1' ? LEAD_MS : 0
   const secs = Number(q.get('secs') ?? turnSecs)
   return withLap({
     code: lobby.code,
@@ -154,7 +157,8 @@ function gameFor(lobby: LobbyView, q: URLSearchParams): MockGame {
     meId: lobby.meId,
     turnPlayerId: players[turnAt].id,
     turnNo: 1,
-    deadlineAt: Date.now() + secs * 1000,
+    deadlineAt: Date.now() + lead + secs * 1000,
+    startsAt: lead > 0 ? Date.now() + lead : null,
     seconds: turnSecs,
     startLives: lobby.settings.lives,
     answers,
@@ -166,6 +170,10 @@ function gameFor(lobby: LobbyView, q: URLSearchParams): MockGame {
     lapFails: moment === 'roundover' ? 1 : 0,
   })
 }
+
+/** The mock's lead-in (&countdown=1): the server's 3 s, plus the round-end moment's time on later rounds. */
+const LEAD_MS = 3000
+const MOMENT_PAUSE_MS = 1500
 
 /** The next player still in, after `id`. */
 function nextLiving(game: Pick<GameView, 'players'>, id: string | null): string | null {
@@ -183,6 +191,8 @@ function nextLiving(game: Pick<GameView, 'players'>, id: string | null): string 
  */
 function nextRound(game: MockGame): MockGame {
   const starter = nextRoundStarter(game.players, game.roundStarter)
+  // With &countdown=1 a new round has its lead-in too (the round-end moment first, as on the server).
+  const lead = new URLSearchParams(location.search).get('countdown') === '1' ? LEAD_MS + MOMENT_PAUSE_MS : 0
   const round = game.round + 1
   const tier = tierForRound(round)
   const category = categoryForRound(round)
@@ -197,7 +207,8 @@ function nextRound(game: MockGame): MockGame {
     roundStarter: starter,
     turnNo: game.turnNo + 1,
     seconds: turnSecondsFor(new URLSearchParams(location.search), tier.seconds),
-    deadlineAt: Date.now() + turnSecondsFor(new URLSearchParams(location.search), tier.seconds) * 1000,
+    deadlineAt: Date.now() + lead + turnSecondsFor(new URLSearchParams(location.search), tier.seconds) * 1000,
+    startsAt: lead > 0 ? Date.now() + lead : null,
     lapTurns: [],
     lapFails: 0,
   })

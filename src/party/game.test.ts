@@ -4,6 +4,8 @@ import { POKEDEX, POKEDEX_BY_ID } from '../lib/pokedex.ts'
 import {
   checkLocally,
   isLastTurnOfLap,
+  leadIn,
+  leadInLocked,
   nextRoundStarter,
   HURRY_MS,
   livesText,
@@ -230,5 +232,34 @@ describe('nextRoundStarter', () => {
   })
   it('is null when nobody is left', () => {
     expect(nextRoundStarter(seats(2, ['a', 'b']), 'a')).toBeNull()
+  })
+})
+
+describe('leadIn', () => {
+  const at = 10_000
+  it('is nothing without a startsAt', () => {
+    expect(leadIn(null, at)).toBeNull()
+    expect(leadIn(undefined, at)).toBeNull()
+  })
+  it('waits while a round-end moment plays, before the count', () => {
+    expect(leadIn(at + 5500, at)).toEqual({ kind: 'wait' })
+    expect(leadIn(at + 3001, at)).toEqual({ kind: 'wait' })
+  })
+  it('counts 3, 2, 1 down to Go', () => {
+    expect(leadIn(at + 3000, at)).toEqual({ kind: 'count', digit: 3 })
+    expect(leadIn(at + 2001, at)).toEqual({ kind: 'count', digit: 3 })
+    expect(leadIn(at + 2000, at)).toEqual({ kind: 'count', digit: 2 })
+    expect(leadIn(at + 1000, at)).toEqual({ kind: 'count', digit: 1 })
+    expect(leadIn(at + 1, at)).toEqual({ kind: 'count', digit: 1 })
+  })
+  it('says Go! for a moment after the timer starts, then goes', () => {
+    expect(leadIn(at, at)).toEqual({ kind: 'go' })
+    expect(leadIn(at - 699, at)).toEqual({ kind: 'go' })
+    expect(leadIn(at - 700, at)).toBeNull()
+  })
+  it('locks the box until Go', () => {
+    expect(leadInLocked(at + 1, at)).toBe(true)
+    expect(leadInLocked(at, at)).toBe(false)
+    expect(leadInLocked(null, at)).toBe(false)
   })
 })
