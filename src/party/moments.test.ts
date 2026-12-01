@@ -19,6 +19,8 @@ import {
   TEXT_AT_MS,
   TEXT_MIN_MS,
   TIMEUP_MS,
+  TIMEUP_ROUND_MS,
+  MOMENT_MIN_MS,
   timeUpFrame,
   timeUpText,
   timeoutKey,
@@ -314,12 +316,34 @@ describe('momentReducer', () => {
     expect(momentReducer(s, { type: 'done', id: first })).toBe(s)
   })
 
-  it('times each moment: ~2.5 s for time up (longer when the event is late), ~1.5 s for cleared, a bounded early wait', () => {
+  it('times each moment: ~2.5 s for time up mid-lap (longer when the event is late), 5.5 s for cleared, a bounded early wait', () => {
     const base = { id: 1, end: null, early: null }
     expect(momentEndsAt({ ...base, kind: 'cleared', startedAt: 0, eventAt: 0 })).toBe(CLEARED_MS)
     expect(momentEndsAt({ ...base, kind: 'timeout', startedAt: 0, eventAt: 0 })).toBe(TIMEUP_MS)
     expect(momentEndsAt({ ...base, kind: 'timeout', startedAt: 0, eventAt: 2000 })).toBe(2000 + TEXT_MIN_MS)
     expect(momentEndsAt({ ...base, kind: 'timeout', startedAt: 0, eventAt: null })).toBe(EARLY_WAIT_MS)
+  })
+
+  it("a time's up that ends the round stays as long as the server's pause; mid-lap and game over stay short", () => {
+    const end = (roundOver: boolean, gameOver = false) => ({ ...timeout(2), roundOver, gameOver })
+    const m = (e: ReturnType<typeof end>) => ({ id: 1, kind: 'timeout' as const, startedAt: 0, eventAt: 0, end: e, early: null })
+    expect(momentEndsAt(m(end(true)))).toBe(TIMEUP_ROUND_MS)
+    expect(momentEndsAt(m(end(false)))).toBe(TIMEUP_MS)
+    expect(momentEndsAt(m(end(true, true)))).toBe(TIMEUP_MS)
+    expect(TIMEUP_ROUND_MS).toBeGreaterThanOrEqual(CLEARED_MS)
+  })
+
+  it('leaves by the time the next round\'s "3" is due, so the count is never hidden', () => {
+    const m = { id: 1, kind: 'cleared' as const, startedAt: 1000, eventAt: 1000, end: null, early: null }
+    // The event reached this browser 200 ms after the server set starts_at: the banner gives up those 200 ms.
+    expect(momentEndsAt(m, 1000 + CLEARED_MS - 200)).toBe(1000 + CLEARED_MS - 200)
+    // A count due later than the full length doesn't stretch it.
+    expect(momentEndsAt(m, 1000 + CLEARED_MS + 500)).toBe(1000 + CLEARED_MS)
+    // A count already due (very late event) still leaves the banner a moment.
+    expect(momentEndsAt(m, 1500)).toBe(1000 + MOMENT_MIN_MS)
+    // A starts_at from before the moment (a mid-lap time's up keeps the round's old one) is ignored.
+    expect(momentEndsAt({ ...m, kind: 'timeout' }, 500)).toBe(1000 + TIMEUP_MS)
+    expect(momentEndsAt(m, null)).toBe(1000 + CLEARED_MS)
   })
 })
 

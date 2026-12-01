@@ -23,10 +23,18 @@ import type { ClearedEnd, GameAnswer, GameOverView, ResultPlayer, RoundEnd, Roun
 // ---------------------------------------------------------------------------------------------------------------
 // Timings
 
-/** Time's up lasts about 2.5 s from the burst. */
+/** Time's up mid-lap (or at game over) lasts about 2.5 s from the burst: the next turn is already running. */
 export const TIMEUP_MS = 2500
-/** Round cleared (and round over) lasts about 1.5 s (the server adds as much before the next lead-in starts). */
-export const CLEARED_MS = 1500
+/**
+ * Time's up on the lap's last turn (it ends the round, "Also fit" shows) stays up 6.5 s. The server waits exactly as long
+ * before the next round's 3, 2, 1 (party__moment_pause('timeout'); roundPause.test.ts keeps the two equal).
+ */
+export const TIMEUP_ROUND_MS = 6500
+/**
+ * Round cleared (and round over) stays up 5.5 s, so the round's last answer and who said it can be read. The server
+ * waits exactly as long before the next round's 3, 2, 1 (party__moment_pause('round_end'); roundPause.test.ts).
+ */
+export const CLEARED_MS = 5500
 /** Voltorb swells for this long before it bursts (it never blinks). */
 export const SWELL_MS = 300
 /** Each frame of the burst (BURST_FRAMES of them, drawn in burstArt.ts). */
@@ -289,11 +297,25 @@ export function momentReducer(state: MomentState, action: MomentAction): MomentS
   }
 }
 
-/** When `m` leaves the screen (local ms). */
-export function momentEndsAt(m: ActiveMoment): number {
-  if (m.kind !== 'timeout') return m.startedAt + CLEARED_MS
-  if (m.eventAt === null) return m.startedAt + EARLY_WAIT_MS
-  return Math.max(m.startedAt + TIMEUP_MS, m.eventAt + TEXT_MIN_MS)
+/** The shortest a moment stays when the next round's count cuts it short (see momentEndsAt). */
+export const MOMENT_MIN_MS = 1000
+
+/**
+ * When `m` leaves the screen (local ms). `countAt` is when the next round's "3" is due on this screen (its starts_at minus
+ * the 3 s count), if known: a round's end leaves by then, so the count is never hidden behind it (the event reaches this
+ * browser a little after the server set starts_at, so the full length would overlap the "3" by that delay). A countAt
+ * that isn't after the moment began (a mid-lap time's up: the round's old starts_at) is ignored.
+ */
+export function momentEndsAt(m: ActiveMoment, countAt?: number | null): number {
+  let end: number
+  if (m.kind !== 'timeout') end = m.startedAt + CLEARED_MS
+  else if (m.eventAt === null) end = m.startedAt + EARLY_WAIT_MS
+  else {
+    const roundEnded = m.end?.kind === 'timeout' && m.end.roundOver && !m.end.gameOver
+    end = Math.max(m.startedAt + (roundEnded ? TIMEUP_ROUND_MS : TIMEUP_MS), m.eventAt + TEXT_MIN_MS)
+  }
+  if (typeof countAt === 'number' && countAt > m.startedAt) end = Math.min(end, Math.max(countAt, m.startedAt + MOMENT_MIN_MS))
+  return end
 }
 
 /** What the time's up panel draws at `now`. */

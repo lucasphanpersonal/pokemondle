@@ -152,11 +152,11 @@ export const checkLocally = (
   byId: ReadonlyMap<number, Pokemon>,
 ): AnswerCheck => checkAnswer(category, pokemon, usedIds(answers, byId))
 
-/** How long a wrong answer's reason stays under the search box. */
-export const WRONG_MS = 1500
+/** How long a wrong answer's reason stays under the search box (a newer wrong answer replaces it and starts over). */
+export const WRONG_MS = 3000
 
-/** How long someone else's wrong guess flashes at the turn area. */
-export const MISS_MS = 2500
+/** How long someone else's wrong guess flashes at the turn area (a newer one replaces it and starts over). */
+export const MISS_MS = 4000
 
 /**
  * The short reason a wrong guess flashes with: "already said", or the engine's sentence without the Pokémon's name

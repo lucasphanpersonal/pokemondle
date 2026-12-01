@@ -113,8 +113,8 @@ const seatOf = async (page: Page) =>
  */
 async function pick(page: Page, pokemon: Pokemon, action: 'Guess' | 'Queue') {
   const box = page.getByLabel('Guess a Pokémon')
-  // A new round opens with a 3 s lead-in (and the round-end moment before it), so allow for it.
-  await expect(box).toBeEnabled({ timeout: 15_000 })
+  // A new round opens with a 3 s lead-in after the round-end moment (5.5 s, or 6.5 s after a time's up), so allow for it.
+  await expect(box).toBeEnabled({ timeout: 20_000 })
   await expect(page.getByTestId('party-search').getByRole('button', { name: action, exact: true })).toBeVisible()
   await box.fill(pokemon.name)
   await expect(page.getByRole('option').first()).toContainText(pokemon.name)
@@ -123,7 +123,7 @@ async function pick(page: Page, pokemon: Pokemon, action: 'Guess' | 'Queue') {
 
 /** Says an answer on this page's turn: waits until the turn is this page's (else the box would queue it). */
 async function say(page: Page, pokemon: Pokemon) {
-  await expect(page.getByTestId('party-turn')).toHaveAttribute('data-mine', 'true', { timeout: 15_000 })
+  await expect(page.getByTestId('party-turn')).toHaveAttribute('data-mine', 'true', { timeout: 20_000 })
   await pick(page, pokemon, 'Guess')
 }
 

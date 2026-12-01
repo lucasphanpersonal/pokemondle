@@ -118,8 +118,9 @@ interface TimeUpPanelProps {
 export function TimeUpPanel({ end, startedAt, eventAt, endsAt, meId, reduceMotion, expectFits = true, onDone, className = '' }: TimeUpPanelProps) {
   const text = end ? timeUpText(end, meId) : "Time's up!"
   const fits = useMemo(() => (end ? alsoFitIds(end, POKEDEX, POKEDEX_BY_ID) : []), [end])
-  // The clock runs until the timeline has settled (or until the panel is done).
-  const settleAt = Math.max(endsAt ?? 0, startedAt + 3000)
+  // The clock runs until the timeline has settled, or a little past the panel's end (it stops exactly at settleAt, and
+  // its last tick can fall just short of endsAt: the panel would then stay until something else redraws the screen).
+  const settleAt = Math.max(endsAt === undefined ? 0 : endsAt + 100, startedAt + 3000)
   const now = useClockUntil(settleAt)
   const frame = timeUpFrame({ startedAt, eventAt }, end ? text.length : 0, now, BURST_FRAMES, reduceMotion)
 

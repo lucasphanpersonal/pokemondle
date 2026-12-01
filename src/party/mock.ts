@@ -55,7 +55,7 @@ import { unusedEntries } from '../lib/party/categories.ts'
 import type { Category } from '../lib/party/types.ts'
 import { POKEDEX, POKEDEX_BY_ID } from '../lib/pokedex.ts'
 import { checkLocally, isLastTurnOfLap, nextRoundStarter, answersLeftFor, usedIds } from './game.ts'
-import { alsoFitSeed, roundEndKey, timeoutKey } from './moments.ts'
+import { alsoFitSeed, CLEARED_MS, roundEndKey, TIMEUP_ROUND_MS, timeoutKey } from './moments.ts'
 import type { PartyRoute } from './route.ts'
 import type {
   GameAnswer,
@@ -193,9 +193,11 @@ function mockMiss(kind: string | null, category: Category, answers: GameAnswer[]
   return { id: 'm1', playerId: by.id, nickname: by.nickname, pokemonId: pick.id, why: check.why, reason: check.reason, turnNo: 1 }
 }
 
-/** The mock's lead-in (&countdown=1): the server's 3 s, plus the round-end moment's time on later rounds. */
+/**
+ * The mock's lead-in (&countdown=1): the server's 3 s, plus the round-end moment's time on later rounds (the same
+ * numbers as the server's party__moment_pause: CLEARED_MS after a cleared / over round, TIMEUP_ROUND_MS after a time's up).
+ */
 const LEAD_MS = 3000
-const MOMENT_PAUSE_MS = 1500
 
 /** The next player still in, after `id`. */
 function nextLiving(game: Pick<GameView, 'players'>, id: string | null): string | null {
@@ -211,10 +213,10 @@ function nextLiving(game: Pick<GameView, 'players'>, id: string | null): string 
  * A new round: the next category, from the new round's tier, and a new lap. It starts with the next living player after
  * the PREVIOUS ROUND'S starter (party_rooms.round_starter), whatever happened in the lap, so the first pick rotates.
  */
-function nextRound(game: MockGame): MockGame {
+function nextRound(game: MockGame, pauseMs: number = CLEARED_MS): MockGame {
   const starter = nextRoundStarter(game.players, game.roundStarter)
   // With &countdown=1 a new round has its lead-in too (the round-end moment first, as on the server).
-  const lead = new URLSearchParams(location.search).get('countdown') === '1' ? LEAD_MS + MOMENT_PAUSE_MS : 0
+  const lead = new URLSearchParams(location.search).get('countdown') === '1' ? LEAD_MS + pauseMs : 0
   const round = game.round + 1
   const tier = tierForRound(round)
   const category = categoryForRound(round)
@@ -306,7 +308,7 @@ function timeOut(game: MockGame): { game: MockGame; end: TimeoutEnd; over: boole
     answers: game.answers,
   }
   const next = roundOver
-    ? nextRound(played)
+    ? nextRound(played, TIMEUP_ROUND_MS)
     : withLap({ ...played, turnPlayerId: nextLiving(played, turn), turnNo: game.turnNo + 1, deadlineAt: Date.now() + game.seconds * 1000 })
   return { game: { ...next, roundEnd: end }, end, over }
 }

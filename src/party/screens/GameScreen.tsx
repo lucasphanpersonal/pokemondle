@@ -10,6 +10,7 @@ import type { Pokemon } from '../../types/pokemon.ts'
 import {
   checkLocally,
   GO_MS,
+  LEAD_COUNT_MS,
   leadIn,
   leadInLocked,
   livesText,
@@ -214,6 +215,8 @@ export function GameScreen({ view, onAnswer, onMiss, onLeave, onTimeUp, busy, er
     onTimeUp?.()
   }, [turnRound, turnPlayer, onTimeUp])
   const moment = moments.moment
+  // A round's end leaves by the time the next round's "3" is due, so the count is never hidden behind it.
+  const countAt = view.startsAt === null || view.startsAt === undefined ? null : view.startsAt - LEAD_COUNT_MS
   const momentDone = useCallback((id: number) => dispatchMoment({ type: 'done', id }), [])
   // A new round's card slides in (after its moment, if one is playing); never on the screen's first draw, and not after a
   // time's up mid-lap, which keeps the same category. The card is keyed by round; once its slide has run it stays put.
@@ -407,7 +410,7 @@ export function GameScreen({ view, onAnswer, onMiss, onLeave, onTimeUp, busy, er
               end={moment.end}
               startedAt={moment.startedAt}
               eventAt={moment.eventAt}
-              endsAt={momentEndsAt(moment)}
+              endsAt={momentEndsAt(moment, countAt)}
               meId={view.meId}
               reduceMotion={reduceMotion}
               expectFits={view.lastTurnOfLap === true}
@@ -420,7 +423,7 @@ export function GameScreen({ view, onAnswer, onMiss, onLeave, onTimeUp, busy, er
               key={`moment-${moment.id}`}
               end={moment.end}
               startedAt={moment.startedAt}
-              endsAt={momentEndsAt(moment)}
+              endsAt={momentEndsAt(moment, countAt)}
               meId={view.meId}
               reduceMotion={reduceMotion}
               onDone={() => momentDone(moment.id)}
