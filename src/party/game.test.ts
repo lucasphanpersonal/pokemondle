@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Category } from '../lib/party/types.ts'
 import { POKEDEX, POKEDEX_BY_ID } from '../lib/pokedex.ts'
-import { ART_H, ART_W, BODY, FUSE, FUSE_H, fuseGrid, fusePaths } from './fuseArt.ts'
 import {
   checkLocally,
-  fuseCells,
   isLastTurnOfLap,
   HURRY_MS,
   livesText,
@@ -41,43 +39,27 @@ describe('timerState', () => {
     expect(timerState(end, 20, end + 5000).remainingMs).toBe(0)
   })
 
-  it('burns the fuse from full to nothing', () => {
-    expect(timerState(end, 20, end - 20_000).fuse).toBe(1)
-    expect(timerState(end, 20, end - 10_000).fuse).toBe(0.5)
-    expect(timerState(end, 20, end).fuse).toBe(0)
-    // A late-arriving deadline never overfills the fuse.
-    expect(timerState(end, 20, end - 25_000).fuse).toBe(1)
+  it('empties the time bar from full to nothing', () => {
+    expect(timerState(end, 20, end - 20_000).left).toBe(1)
+    expect(timerState(end, 20, end - 10_000).left).toBe(0.5)
+    expect(timerState(end, 20, end).left).toBe(0)
+    // A late-arriving deadline never overfills the bar.
+    expect(timerState(end, 20, end - 25_000).left).toBe(1)
   })
 
-  it('hurries in the last 5 s: flashes twice a second and swells to 1.25', () => {
+  it('hurries in the last 5 s: swells to 1.125 and never blinks', () => {
     const calm = timerState(end, 20, end - HURRY_MS - 1)
     expect(calm.phase).toBe('calm')
-    expect(calm.flash).toBe(false)
     expect(calm.swell).toBe(1)
     const start = timerState(end, 20, end - HURRY_MS)
     expect(start.phase).toBe('hurry')
     expect(start.swell).toBe(1)
     const half = timerState(end, 20, end - 2500)
-    expect(half.swell).toBeCloseTo(1.125)
-    expect(timerState(end, 20, end - 1).swell).toBeCloseTo(1.25, 3)
-    // On for the second half of each half second.
-    expect(timerState(end, 20, end - 4900).flash).toBe(true)
-    expect(timerState(end, 20, end - 4600).flash).toBe(false)
-    expect(timerState(end, 20, end - 4400).flash).toBe(true)
+    expect(half.swell).toBeCloseTo(1.0625)
+    expect(timerState(end, 20, end - 1).swell).toBeCloseTo(1.125, 3)
+    // Nothing in the state blinks: the swell only grows.
+    expect(timerState(end, 20, end - 4400).swell).toBeGreaterThan(timerState(end, 20, end - 4600).swell)
     expect(timerState(end, 20, end).phase).toBe('done')
-    expect(timerState(end, 20, end).flash).toBe(false)
-  })
-})
-
-describe('fuseCells', () => {
-  it('drops a cell once it is fully spent', () => {
-    expect(fuseCells(1, 6)).toBe(6)
-    expect(fuseCells(0.99, 6)).toBe(6)
-    expect(fuseCells(5 / 6, 6)).toBe(5)
-    expect(fuseCells(0.01, 6)).toBe(1)
-    expect(fuseCells(0, 6)).toBe(0)
-    expect(fuseCells(-1, 6)).toBe(0)
-    expect(fuseCells(2, 6)).toBe(6)
   })
 })
 
@@ -153,30 +135,6 @@ describe('answers', () => {
   })
   it('sorts parts in the display order', () => {
     expect(sortedParts([{ kind: 'stage', value: 2 }, { kind: 'type', value: 'Fire' }]).map((p) => p.kind)).toEqual(['type', 'stage'])
-  })
-})
-
-describe('the fuse timer art', () => {
-  it('is a 16-wide grid with the fuse above the body', () => {
-    const grid = fuseGrid(FUSE.length, true)
-    expect(grid).toHaveLength(ART_H)
-    expect(grid.every((r) => r.length === ART_W)).toBe(true)
-    expect(grid.slice(FUSE_H)).toEqual(BODY)
-  })
-  it('draws one fuse cell per cell left, and a spark only on a lit fuse', () => {
-    const count = (g: string[], ch: string) => g.join('').split(ch).length - 1
-    for (let n = 0; n <= FUSE.length; n++) {
-      // The spark's core covers the tip cell.
-      expect(count(fuseGrid(n, false), 'F')).toBe(n)
-      expect(count(fuseGrid(n, true), 'O')).toBe(n > 0 ? 1 : 0)
-    }
-    expect(count(fuseGrid(0, true), 'S')).toBe(0)
-  })
-  it('flashes the body white', () => {
-    const colours = (flash: boolean) => fusePaths(6, true, 0, flash).map((p) => p.color)
-    expect(colours(false)).toContain('#4a5a78')
-    expect(colours(true)).not.toContain('#4a5a78')
-    expect(colours(true)).toContain('#202830')
   })
 })
 

@@ -2,14 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { SpriteImg } from '../../components/SpriteImg.tsx'
 import { iconSources, POKEDEX, POKEDEX_BY_ID } from '../../lib/pokedex.ts'
 import { ballPaths, STAR_ART, STAR_PALETTE } from '../../lib/pokeballArt.ts'
-import { ART_H, ART_W, BURST_FRAMES, BURST_H, BURST_W, burstPaths, fusePaths } from '../fuseArt.ts'
+import { BURST_FRAMES, BURST_H, BURST_W, burstPaths } from '../burstArt.ts'
 import { alsoFitIds, clearedFrame, clearedText, roundOverText, timeUpFrame, timeUpText, type TimeUpFrame } from '../moments.ts'
 import { playParty } from '../sounds.ts'
 import type { ClearedEnd, RoundOverEnd, TimeoutEnd } from '../types.ts'
 import { useNow } from '../useNow.ts'
+import { TIMER_CROP, TIMER_POKEMON } from '../game.ts'
 
 /*
- * Time's up and the end of a round, drawn: time's up (the fuse bomb flashes and bursts, the typed text, and "Also fit"
+ * Time's up and the end of a round, drawn: time's up (Voltorb swells and bursts, the typed text, and "Also fit"
  * when it ended the round), round cleared (the banner with stars, a fanfare and the new tier) and round over (the lap
  * ended but somebody failed in it: a plain banner, no fanfare). The timelines are pure (moments.ts); these components read the shared 50 ms clock
  * while they play and call onDone when their time is up. Each is a role="status" region: screen readers get the whole
@@ -28,35 +29,36 @@ function useClockUntil(at: number): number {
 }
 
 /**
- * Pixels per art pixel for the burst, as the CSS variable --art: 2 below 1024 px (the bomb 32 x 50 px, the burst 48 x 48)
- * so the panel stays short, 3 from 640 px (48 x 75 and 72 x 72). Whole numbers keep the pixels square.
+ * Pixels per art pixel for the burst, as the CSS variable --art: 2 below 1024 px (the burst 48 x 48 px, Voltorb 32 x 32 at
+ * 1x) so the panel stays short, 3 from 1024 px (72 x 72, Voltorb 64 x 64 at 2x). Whole numbers keep the pixels square, and
+ * Voltorb is a little smaller than the burst it becomes.
  */
 const ART_SCALE = '[--art:2] lg:[--art:3]'
 const px = (n: number) => `calc(var(--art) * ${n}px)`
+const voltorb = `calc((var(--art) - 1) * ${TIMER_CROP}px)`
 
-/** The art column: the bomb flashing, a burst frame, or the smoke left once it's spent. */
+/** The art column: Voltorb (the timer) swelling, a burst frame, or the smoke left once it's spent. */
 function BurstArt({ art, reduceMotion, className = '' }: { art: TimeUpFrame['art']; reduceMotion: boolean; className?: string }) {
   let svg
-  if (art.kind === 'flash' || reduceMotion) {
-    // The spent bomb in its flash colours: the fuse is gone. Reduced motion shows only this still.
-    const on = art.kind === 'flash' ? art.on : true
-    const swell = art.kind === 'flash' && !reduceMotion ? art.swell : 1
+  if (art.kind === 'swell' || reduceMotion) {
+    // Voltorb, still (it never blinks), swelling just before it goes. Reduced motion shows only this still.
+    const swell = art.kind === 'swell' && !reduceMotion ? art.swell : 1
     svg = (
-      <svg
-        viewBox={`0 0 ${ART_W} ${ART_H}`}
-        shapeRendering="crispEdges"
+      <SpriteImg
+        sources={iconSources(TIMER_POKEMON)}
+        crop={TIMER_CROP}
+        alt=""
+        width={TIMER_CROP * 2}
+        height={TIMER_CROP * 2}
+        draggable={false}
         style={{
-          width: px(ART_W),
-          height: px(ART_H),
+          width: voltorb,
+          height: voltorb,
           transform: swell === 1 ? undefined : `scale(${swell.toFixed(3)})`,
           transformOrigin: '50% 70%',
         }}
-        className="block"
-      >
-        {fusePaths(0, false, 0, on).map((p, i) => (
-          <path key={i} fill={p.color} d={p.d} />
-        ))}
-      </svg>
+        className="block select-none"
+      />
     )
   } else {
     const frame = art.kind === 'burst' ? art.frame : BURST_FRAMES - 1
@@ -71,7 +73,7 @@ function BurstArt({ art, reduceMotion, className = '' }: { art: TimeUpFrame['art
   return (
     <div
       className={`flex shrink-0 items-center justify-center ${ART_SCALE} ${className}`}
-      style={{ width: px(BURST_W), height: px(ART_H) }}
+      style={{ width: px(BURST_W), height: px(BURST_H) }}
       aria-hidden="true"
       data-testid="party-burst"
       data-art={art.kind === 'burst' ? `burst-${art.frame}` : art.kind}
@@ -109,7 +111,7 @@ interface TimeUpPanelProps {
   className?: string
 }
 
-/** Time's up: the bomb flashes and bursts with a pop, "Time's up! Brock lost a life." types out, then "Also fit:". */
+/** Time's up: Voltorb swells and bursts with a pop, "Time's up! Brock lost a life." types out, then "Also fit:". */
 export function TimeUpPanel({ end, startedAt, eventAt, endsAt, meId, reduceMotion, expectFits = true, onDone, className = '' }: TimeUpPanelProps) {
   const text = end ? timeUpText(end, meId) : "Time's up!"
   const fits = useMemo(() => (end ? alsoFitIds(end, POKEDEX, POKEDEX_BY_ID) : []), [end])
@@ -143,8 +145,8 @@ export function TimeUpPanel({ end, startedAt, eventAt, endsAt, meId, reduceMotio
       data-kind="timeout"
     >
       <p className="sr-only">{spoken}</p>
-      {/* Phones: the bomb beside the text, "Also fit" across the box below. From 768 px "Also fit" sits under the text,
-          beside the bomb, so the panel stays about as tall as the category card it covers. */}
+      {/* Phones: Voltorb beside the text, "Also fit" across the box below. From 768 px "Also fit" sits under the text,
+          beside Voltorb, so the panel stays about as tall as the category card it covers. */}
       <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 lg:gap-y-2">
         <BurstArt art={frame.art} reduceMotion={reduceMotion} className={showFits ? 'md:row-span-2' : ''} />
         <Typed text={text} letters={end ? frame.letters : reduceMotion || frame.popped ? text.length : 0} className="tx-11 leading-5 lg:leading-6" />

@@ -11,7 +11,12 @@ import type { GameAnswer, GamePlayer, GameView } from './types.ts'
 // ---------------------------------------------------------------------------------------------------------------
 // The timer
 
-/** The last stretch of a turn, when the fuse timer flashes and swells and the ticks come twice a second. */
+/** The timer is Voltorb (#100), the Pokémon that explodes: its in-game sprite, loaded like every other (SpriteImg). */
+export const TIMER_POKEMON = { id: 100, dexNumber: 100 } as const
+/** Voltorb cut to a 32 x 32 sprite (it is about 30 pixels across), so every size it shows at is a whole multiple. */
+export const TIMER_CROP = 32
+
+/** The last stretch of a turn, when the Voltorb timer turns red and swells and the ticks come twice a second. */
 export const HURRY_MS = 5000
 
 /** How the turn's countdown stands at one moment. */
@@ -20,13 +25,11 @@ export interface TimerState {
   remainingMs: number
   /** Whole seconds shown on the timer: 12.3 s left reads 13, as a countdown does; 0 only once time is up. */
   seconds: number
-  /** How much of the fuse is left, 1 (a fresh turn) down to 0. */
-  fuse: number
+  /** How much of the turn is left, 1 (a fresh turn) down to 0: the time bar's fill. */
+  left: number
   /** 'calm', then 'hurry' for the last HURRY_MS, then 'done' at the deadline. */
   phase: 'calm' | 'hurry' | 'done'
-  /** In the hurry phase the timer flashes white: on for the second half of every half second (2 flashes a second). */
-  flash: boolean
-  /** How big the timer is drawn: 1, growing steadily to 1.25 over the hurry phase (it swells as it's about to go). */
+  /** How big the timer is drawn: 1, growing steadily to 1.125 over the hurry phase (it swells as it's about to go). */
   swell: number
 }
 
@@ -38,15 +41,11 @@ export function timerState(deadlineAt: number, seconds: number, now: number): Ti
   return {
     remainingMs,
     seconds: Math.ceil(remainingMs / 1000),
-    fuse: Math.min(1, remainingMs / total),
+    left: Math.min(1, remainingMs / total),
     phase,
-    flash: phase === 'hurry' && remainingMs % 500 >= 250,
-    swell: phase === 'hurry' ? 1 + 0.25 * (1 - remainingMs / HURRY_MS) : 1,
+    swell: phase === 'hurry' ? 1 + 0.125 * (1 - remainingMs / HURRY_MS) : 1,
   }
 }
-
-/** How many of `cells` fuse cells still show for a fuse `fraction` left: a cell burns away once it's fully spent. */
-export const fuseCells = (fraction: number, cells: number): number => Math.max(0, Math.min(cells, Math.ceil(fraction * cells - 1e-9)))
 
 /**
  * Which tick of the countdown `remainingMs` is in: one a second, then two a second in the hurry phase. The screen plays

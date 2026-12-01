@@ -27,7 +27,7 @@ import { playParty } from '../sounds.ts'
 import type { AnswerResult, GameAnswer, GameView } from '../types.ts'
 import { useNow } from '../useNow.ts'
 import { CategoryCard } from './CategoryCard.tsx'
-import { FuseTimer } from './FuseTimer.tsx'
+import { TurnTimer } from './TurnTimer.tsx'
 import { ClearedPanel, TimeUpPanel } from './RoundMoments.tsx'
 
 /**
@@ -48,13 +48,13 @@ import { ClearedPanel, TimeUpPanel } from './RoundMoments.tsx'
  * 50 ms clock, so the rest of the screen redraws when the room changes, not 20 times a second.
  *
  * A time's up or the end of a round (view.roundEnd, from the server's last_event, so every screen shows it) plays over
- * the category card: time's up (~2.5 s, the bomb bursts; mid-lap the same category comes back and play goes on, at the
+ * the category card: time's up (~2.5 s, Voltorb bursts; mid-lap the same category comes back and play goes on, at the
  * lap's end "Also fit" shows), round cleared or round over (~1.5 s); after a round's end the new category slides in.
  * The panel covers the card's place, so the turn box and search box never move and the next player can type straight
  * away: a moment never blocks input. The panel shares the card's grid cell and may take half of the gap above and below
  * the card (8 px each), never more, so it never covers the player rail: in the rare case it needs more room (a one-row
  * category on a 320 px phone, or Larger text), the cell grows and the turn box moves down for the moment instead. The
- * time's up panel is kept short for this (RoundMoments: "Also fit" beside the sprites on phones, beside the bomb from
+ * time's up panel is kept short for this (RoundMoments: "Also fit" beside the sprites on phones, beside Voltorb from
  * 768 px). The local countdown reaching
  * zero starts the burst before the server's event arrives; a round end plays once per round (moments.ts).
  */
@@ -250,7 +250,7 @@ export function GameScreen({ view, onAnswer, onLeave, onTimeUp, busy, error, hea
           <div className="flex items-stretch gap-1.5 sm:gap-2">
             {turn.mine && (
               <div className="ds-box flex shrink-0 items-center justify-center px-2 py-1">
-                <FuseTimer deadlineAt={view.deadlineAt} seconds={view.seconds} scale={3} showSeconds="below" reduceMotion={reduceMotion} />
+                <TurnTimer deadlineAt={view.deadlineAt} seconds={view.seconds} size="big" showSeconds="below" reduceMotion={reduceMotion} />
               </div>
             )}
             <p className="ds-box flex min-w-0 flex-1 items-center px-3 py-2 tx-10 leading-5 sm:px-4" role="status" data-testid="party-prompt">
@@ -414,11 +414,11 @@ function RailTile({
         ) : p.isTurn ? (
           deadlineAt === null ? (
             <>
-              <FuseTimer deadlineAt={null} seconds={seconds} scale={1} reduceMotion />
+              <TurnTimer deadlineAt={null} seconds={seconds} size="small" reduceMotion />
               <span>Turn</span>
             </>
           ) : (
-            <FuseTimer deadlineAt={deadlineAt} seconds={seconds} scale={1} showSeconds="beside" reduceMotion={reduceMotion} />
+            <TurnTimer deadlineAt={deadlineAt} seconds={seconds} size="small" showSeconds="beside" reduceMotion={reduceMotion} />
           )
         ) : !p.online ? (
           <span className="text-ds-frame">Away</span>
