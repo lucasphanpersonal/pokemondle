@@ -267,6 +267,57 @@ describe('tiers and config', () => {
   })
 })
 
+describe('deck mix (kind weights)', () => {
+  /** Per tier, the share of rounds with a pair part and with an ability part, over 100 seeded decks (dealt once per player count). */
+  const cache = new Map<number, Record<string, { pair: number; ability: number }>>()
+  const mix = (players: number): Record<string, { pair: number; ability: number }> => {
+    const hit = cache.get(players)
+    if (hit) return hit
+    const n: Record<string, number> = {}
+    const pair: Record<string, number> = {}
+    const ability: Record<string, number> = {}
+    for (let i = 0; i < 100; i++) {
+      for (const e of dealDeck(`mix-${players}-${i}`, players, dex)) {
+        n[e.tier] = (n[e.tier] ?? 0) + 1
+        if (e.category.some((p) => p.kind === 'pair')) pair[e.tier] = (pair[e.tier] ?? 0) + 1
+        if (e.category.some((p) => p.kind === 'ability')) ability[e.tier] = (ability[e.tier] ?? 0) + 1
+      }
+    }
+    const out = Object.fromEntries(
+      Object.keys(n).map((t) => [t, { pair: (pair[t] ?? 0) / n[t], ability: (ability[t] ?? 0) / n[t] }]),
+    )
+    cache.set(players, out)
+    return out
+  }
+
+  it('never deals an ability part in Easy, and rarely in Medium', () => {
+    for (const players of [2, 4, 8]) {
+      const ability = Object.fromEntries(Object.entries(mix(players)).map(([t, v]) => [t, v.ability]))
+      expect(ability.easy ?? 0).toBe(0)
+      expect(ability.medium).toBeLessThan(0.12)
+    }
+  }, 60_000)
+  it('deals dual types often in Medium and Hard (2 and 4 players), never in Easy', () => {
+    for (const players of [2, 4]) {
+      const pair = Object.fromEntries(Object.entries(mix(players)).map(([t, v]) => [t, v.pair]))
+      expect(pair.easy ?? 0).toBe(0)
+      expect(pair.medium).toBeGreaterThan(0.15)
+      expect(pair.medium).toBeLessThan(0.35)
+      expect(pair.hard).toBeGreaterThan(0.2)
+      expect(pair.hard).toBeLessThan(0.45)
+    }
+  }, 60_000)
+  it('still deals some dual types with 8 players, where the pool floor leaves fewer to pick from', () => {
+    const pair = Object.fromEntries(Object.entries(mix(8)).map(([t, v]) => [t, v.pair]))
+    expect(pair.medium).toBeGreaterThan(0.03)
+    expect(pair.hard).toBeGreaterThan(0.08)
+  }, 60_000)
+  it('keeps the weights in the config, with Easy abilities at 0', () => {
+    expect(PARTY_TIERS[0].kindWeights.ability).toBe(0)
+    expect(PARTY_TIERS[1].kindWeights.pair).toBeGreaterThan(1)
+  })
+})
+
 describe('dealDeck', () => {
   it('is deterministic for a seed and differs between seeds', () => {
     expect(dealDeck('abc', 4, dex)).toEqual(dealDeck('abc', 4, dex))
@@ -319,7 +370,10 @@ describe('dealDeck', () => {
       deck.forEach((entry, i) => {
         const tier = PARTY_TIERS.find((t) => t.id === entry.tier)!
         expect(entry.pool, `deck ${n} round ${i + 1}`).toBeGreaterThanOrEqual(tier.id === 'expert' ? 6 : 16)
-        expect(entry.pool, `deck ${n} round ${i + 1}`).toBeGreaterThanOrEqual(requiredPool(tier, 8))
+        const pairRelief = tier.pairMinPool !== undefined && entry.category.some((p) => p.kind === 'pair')
+        expect(entry.pool, `deck ${n} round ${i + 1}`).toBeGreaterThanOrEqual(
+          pairRelief ? Math.max(16, Math.min(tier.minPool, tier.pairMinPool!)) : requiredPool(tier, 8),
+        )
         expect(entry.pool).toBeLessThanOrEqual(tier.maxPool)
         const key = categoryKey(entry.category)
         expect(seen.has(key), `deck ${n} repeats ${key}`).toBe(false)
