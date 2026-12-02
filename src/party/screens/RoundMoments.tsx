@@ -119,7 +119,10 @@ interface TimeUpPanelProps {
   className?: string
 }
 
-/** Time's up: Voltorb swells and bursts with a pop, "Time's up! Brock lost a life." types out, then "Also fit:". */
+/**
+ * Time's up: Voltorb swells and bursts with a pop (unless `showArt` is false), "Time's up! Brock lost a life." types
+ * out, then "Also fit:".
+ */
 export function TimeUpPanel({ end, startedAt, eventAt, endsAt, meId, reduceMotion, expectFits = true, showArt = true, onDone, className = '' }: TimeUpPanelProps) {
   const text = end ? timeUpText(end, meId) : "Time's up!"
   const fits = useMemo(() => (end ? alsoFitIds(end, POKEDEX, POKEDEX_BY_ID) : []), [end])
