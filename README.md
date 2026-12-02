@@ -127,7 +127,8 @@ covers the card's place and takes at most half of the gaps above and below it, s
 move and the next player can answer at once: a moment never blocks input. Reduced motion
 skips the swell, burst, typing and slide and shows the text states as they are (time's up shows the burst's last frame, still). The **game over** screen
 (`screens/GameOverScreen.tsx`, `GameOverView` in `types.ts`) shows the winner's sprite and name, the time's up that
-ended the game once more, a table of answers given and lives lost per player (players who left are listed as "Left"),
+ended the game once more (its text and "Also fit" only: no Voltorb, burst or pop, since a frozen last frame would stay
+on screen for good, `showArt={false}` on `TimeUpPanel`), a table of answers given and lives lost per player (players who left are listed as "Left"),
 and the hardest category anyone cleared (`party_categories.result = 'cleared'`, highest tier, then the latest round);
 the host gets a red Play again (back to the lobby with the same room and players, where Start deals a new game) and
 everyone a white Leave; guests see "Waiting for the host…". No share button or result grid. Try them with

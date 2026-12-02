@@ -11,10 +11,10 @@ import { TimeUpPanel } from './RoundMoments.tsx'
 
 /**
  * The game over screen: the winner's sprite and name, the time's up that ended the game (once more, if it ended that
- * way), a table of answers given and lives lost per player, the hardest category anyone cleared, then red Play again
- * (host only; the room goes back to the lobby, where Start deals a new game) and white Leave. Guests see "Waiting for
- * the host…" instead of Play again. No share button or result grid. Presentational: the room connection lives in the
- * caller.
+ * way: just its text and "Also fit", no Voltorb or burst art, which would sit there frozen), a table of answers given
+ * and lives lost per player, the hardest category anyone cleared, then red Play again (host only; the room goes back
+ * to the lobby, where Start deals a new game) and white Leave. Guests see "Waiting for the host…" instead of Play again.
+ * No share button or result grid. Presentational: the room connection lives in the caller.
  *
  * Phones get one column (winner, final time's up, table, hardest category, buttons); from 1024 px the table sits beside
  * the rest.
@@ -33,7 +33,7 @@ const prefersReducedMotion = () =>
 
 export function GameOverScreen({ view, busy, error, onPlayAgain, onLeave, headingRef }: GameOverScreenProps) {
   const [reduceMotion] = useState(prefersReducedMotion)
-  // The final burst plays from when the screen opened.
+  // The final time's up types out from when the screen opened.
   const [openedAt] = useState(() => Date.now())
   const winner = view.winner
   return (
@@ -68,6 +68,7 @@ export function GameOverScreen({ view, busy, error, onPlayAgain, onLeave, headin
           eventAt={openedAt}
           meId={view.meId}
           reduceMotion={reduceMotion}
+          showArt={false}
           className="lg:col-start-1"
         />
       )}

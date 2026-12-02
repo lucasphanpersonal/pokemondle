@@ -110,12 +110,17 @@ interface TimeUpPanelProps {
    * likely show). Default true.
    */
   expectFits?: boolean
+  /**
+   * Leave out Voltorb's art and the pop: the game over screen, where the panel stays for good and the burst's last frame
+   * would sit there frozen. Only the text and "Also fit" show. Default true.
+   */
+  showArt?: boolean
   onDone?: () => void
   className?: string
 }
 
 /** Time's up: Voltorb swells and bursts with a pop, "Time's up! Brock lost a life." types out, then "Also fit:". */
-export function TimeUpPanel({ end, startedAt, eventAt, endsAt, meId, reduceMotion, expectFits = true, onDone, className = '' }: TimeUpPanelProps) {
+export function TimeUpPanel({ end, startedAt, eventAt, endsAt, meId, reduceMotion, expectFits = true, showArt = true, onDone, className = '' }: TimeUpPanelProps) {
   const text = end ? timeUpText(end, meId) : "Time's up!"
   const fits = useMemo(() => (end ? alsoFitIds(end, POKEDEX, POKEDEX_BY_ID) : []), [end])
   // The clock runs until the timeline has settled, or a little past the panel's end (it stops exactly at settleAt, and
@@ -126,11 +131,11 @@ export function TimeUpPanel({ end, startedAt, eventAt, endsAt, meId, reduceMotio
 
   const popped = useRef(false)
   useEffect(() => {
-    if (frame.popped && !popped.current) {
+    if (showArt && frame.popped && !popped.current) {
       popped.current = true
       playParty('pop')
     }
-  }, [frame.popped])
+  }, [showArt, frame.popped])
 
   const finished = endsAt !== undefined && now >= endsAt
   useEffect(() => {
@@ -151,13 +156,13 @@ export function TimeUpPanel({ end, startedAt, eventAt, endsAt, meId, reduceMotio
       <p className="sr-only">{spoken}</p>
       {/* Phones: Voltorb beside the text, "Also fit" across the box below. From 768 px "Also fit" sits under the text,
           beside Voltorb, so the panel stays about as tall as the category card it covers. */}
-      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 lg:gap-y-2">
-        <BurstArt art={frame.art} reduceMotion={reduceMotion} className={showFits ? 'md:row-span-2' : ''} />
+      <div className={`grid items-center gap-x-3 gap-y-1 lg:gap-y-2 ${showArt ? 'grid-cols-[auto_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)]'}`}>
+        {showArt && <BurstArt art={frame.art} reduceMotion={reduceMotion} className={showFits ? 'md:row-span-2' : ''} />}
         <Typed text={text} letters={end ? frame.letters : reduceMotion || frame.popped ? text.length : 0} className="tx-11 leading-5 lg:leading-6" />
         {showFits && (
           <div
             aria-hidden="true"
-            className={`col-span-2 flex items-center gap-2 md:col-span-1 md:col-start-2 md:flex-col md:items-stretch md:gap-0.5 lg:gap-1 ${frame.alsoFit ? '' : 'invisible'}`}
+            className={`${showArt ? 'col-span-2 md:col-span-1 md:col-start-2' : ''} flex items-center gap-2 md:flex-col md:items-stretch md:gap-0.5 lg:gap-1 ${frame.alsoFit ? '' : 'invisible'}`}
             data-testid="party-also-fit"
           >
             {/* The names as one line of text that wraps only between words (never mid-name, even at 320 px with Larger text),
