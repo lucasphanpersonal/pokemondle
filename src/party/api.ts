@@ -60,8 +60,11 @@ export interface Auth {
 }
 
 export interface AnswerReply {
-  /** 'round_over': the answer ended the lap, but somebody ran out of time in it. */
-  result: 'passed' | 'cleared' | 'round_over'
+  /**
+   * 'round_over': the answer ended the lap, but somebody ran out of time in it. 'win': the last player standing answered
+   * and won (the room is 'over'; turn_player_id and deadline are null).
+   */
+  result: 'passed' | 'cleared' | 'round_over' | 'win'
   round: number
   turn_player_id: string
   deadline: string

@@ -118,14 +118,23 @@ export interface TurnText {
   waiting: string
 }
 
-/** The turn's words: "Your turn! Name a Fire type, Stage 2!", or "Misty's turn: a Fire type, Stage 2." and "Misty is thinking…". */
+/**
+ * The turn's words: "Your turn! Name a Fire type, Stage 2!", or "Misty's turn: a Fire type, Stage 2." and "Misty is
+ * thinking…". When only the player on turn is left they still have to answer to win: "Last one in! Name a Fire type,
+ * Stage 2 to win!" / "Misty needs a Fire type, Stage 2 to win."
+ */
 export function turnText(view: Pick<GameView, 'players' | 'turnPlayerId' | 'meId' | 'category'>): TurnText {
   const sentence = categorySentence(view.category)
   const turn = view.players.find((p) => p.id === view.turnPlayerId)
   const me = view.players.find((p) => p.id === view.meId)
-  if (turn && turn.id === view.meId) return { mine: true, prompt: `Your turn! Name ${sentence}!`, waiting: '' }
+  // The last player standing still has to answer to win.
+  const lastOne = !!turn && !turn.out && view.players.filter((p) => !p.out).length === 1
+  if (turn && turn.id === view.meId) {
+    return { mine: true, prompt: lastOne ? `Last one in! Name ${sentence} to win!` : `Your turn! Name ${sentence}!`, waiting: '' }
+  }
   const watching = !me ? "You're watching this game. " : me.out ? "You're out, so you're watching. " : ''
   if (!turn) return { mine: false, prompt: `${watching}Next up: ${sentence}.`, waiting: 'Get ready…' }
+  if (lastOne) return { mine: false, prompt: `${watching}${turn.nickname} needs ${sentence} to win.`, waiting: `${turn.nickname} is thinking…` }
   return { mine: false, prompt: `${watching}${turn.nickname}'s turn: ${sentence}.`, waiting: `${turn.nickname} is thinking…` }
 }
 

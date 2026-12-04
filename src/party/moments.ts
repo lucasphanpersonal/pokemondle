@@ -423,6 +423,16 @@ export function resultPlayers(players: readonly ResultSource[], startLives: numb
     .map((x) => x.row)
 }
 
+/** The winning answer under the winner: "You won with Charizard!" / "Misty won with Charizard!". */
+export function winningAnswerText(
+  answer: Pick<GameAnswer, 'pokemonId' | 'playerId' | 'nickname'>,
+  meId: string,
+  byId: ReadonlyMap<number, Pick<Pokemon, 'name'>>,
+): string {
+  const who = answer.playerId === meId ? 'You' : answer.nickname
+  return `${who} won with ${byId.get(answer.pokemonId)?.name ?? `#${answer.pokemonId}`}!`
+}
+
 /** The game over screen's words for the winner: "You win!", "Misty wins!", or nobody. */
 export function winnerText(winner: GameOverView['winner'], meId: string): string {
   if (!winner) return 'No winner this time.'

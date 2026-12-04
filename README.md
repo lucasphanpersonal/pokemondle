@@ -78,7 +78,7 @@ answers list, and at most 3 per player per turn are shown (`party_misses`, see `
 skipped at the turn's start are never sent, so they never show. Sounds (`sounds.ts`, synthesised and played at the player's volume through
 `playNotes` in `src/lib/sound.ts`): a tick each second, faster in the last 5, a chime for each valid answer, a buzz for
 a wrong one, a pop when time runs out and a fanfare for a cleared round. Reduced motion stops the shake and the swell. Try it with `/party/?mock=game#KPZW` (also
-`&players=8`, `&turn=them`, `&parts=1|2|3|words|pair|pure`, `&out=1`, `&round=11`, `&secs=4`, `&freeze=1`,
+`&players=8`, `&turn=them`, `&parts=1|2|3|words|pair|pure`, `&out=1` (or `&out=all`: everyone but the player on turn is out), `&round=11`, `&secs=4`, `&freeze=1`,
 `&turn=them&miss=part|used|long` for someone's wrong guess; see
 `src/party/mock.ts`).
 
@@ -126,8 +126,10 @@ just after the event, the playing banner fills it in. After a round's end the ne
 covers the card's place and takes at most half of the gaps above and below it, so the turn box and search box never
 move and the next player can answer at once: a moment never blocks input. Reduced motion
 skips the swell, burst, typing and slide and shows the text states as they are (a mid-game time's up shows the burst's last frame, still). The **game over** screen
-(`screens/GameOverScreen.tsx`, `GameOverView` in `types.ts`) shows the winner's sprite and name, the time's up that
-ended the game once more (its text and "Also fit" only: no Voltorb, burst or pop, since a frozen last frame would stay
+(`screens/GameOverScreen.tsx`, `GameOverView` in `types.ts`) shows the winner's sprite and name with the answer that won
+it ("Misty won with Charizard!" and that category's chips: the last player standing must still answer to win, and while
+they play the turn box says "Last one in! Name … to win!" / "Misty needs … to win."), or, when nobody won (the last one
+standing ran out on their last life), the time's up that ended the game once more (its text and "Also fit" only: no Voltorb, burst or pop, since a frozen last frame would stay
 on screen for good, `showArt={false}` on `TimeUpPanel`), a table of answers given and lives lost per player (players who left are listed as "Left"),
 and the hardest category anyone cleared (`party_categories.result = 'cleared'`, highest tier, then the latest round);
 the host gets a red Play again (back to the lobby with the same room and players, where Start deals a new game) and
@@ -135,7 +137,7 @@ everyone a white Leave; guests see "Waiting for the host…". No share button or
 `/party/?mock=game&freeze=1&moment=timeout#KPZW` (a time's up mid-lap; also `moment=out|lap|roundover|cleared|tier`,
 `&early=1`), a whole game with
 `&seconds=7&think=1500`, and `/party/?mock=over&players=8#KPZW` (also `&as=guest`, `&winner=me`, `&hardest=none`,
-`&end=gone`).
+`&end=gone`, `&end=none` for a game nobody won).
 
 **How the page connects to a room** (`src/party/`). Actions (host, join, rejoin, settings, start, answer, remove, leave,
 play again) are `POST`s to the `party` Edge Function (`api.ts`). The room's state comes from Supabase Realtime: when a
@@ -547,7 +549,7 @@ stack (`supabase start`, the party Edge Function served with `supabase functions
 (`e2e/live/`, `playwright.party.config.ts`): host, join by the invite link, a wrong answer (the other player sees it flash), a cleared lap, then with a
 forced 5 s timer (set in the local database with `psql`, which only the local stack allows) a timeout mid-lap that play
 goes on from in the same category, a round over, a timeout on the lap's last turn with the same "Also fit" on both
-screens, a player going out mid-lap so the other wins at once, and Play again; plus Host with Realtime blocked showing "Can't reach the party server right
+screens, a player going out mid-lap so the other is the last one standing and must still answer (and wins with it), and Play again; plus Host with Realtime blocked showing "Can't reach the party server right
 now". No secrets, never the live project (the job fails if the build points at it). Locally, with Docker: `npx supabase
 start`, serve the functions with `ALLOWED_ORIGINS=http://localhost:4173`, build with those two variables, then
 `PARTY_API_URL=... PARTY_ANON_KEY=... PARTY_DB_URL=... npx playwright test -c playwright.party.config.ts`.
