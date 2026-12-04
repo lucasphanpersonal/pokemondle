@@ -145,6 +145,31 @@ select is(((select j from e6b)->>'over')::boolean, true, 'c runs out on their la
 select is((pg_temp.room((select id from r2))).status, 'over', 'over');
 select is((pg_temp.room((select id from r2))).winner_id, null::uuid, 'nobody left: no winner');
 
+-- A win in a lap that had a failure: the category is failed and the event says cleared = false. Also a win sent with
+-- the pool exhausted is still a win, and a too-late answer from the last one standing is a timeout (no winner on their
+-- last life).
+create temp table r2c as select pg_temp.mkroom(array['Calem', 'Serena']) as id;
+create temp table s2c as select pg_temp.at_seat((select id from r2c), 0) as a, pg_temp.at_seat((select id from r2c), 1) as b;
+update public.party_players set lives = 1 where id = (select a from s2c);
+select pg_temp.expire((select id from r2c));
+select is((public.party_timeout((select id from r2c))->>'out')::boolean, true, 'a goes out on the lap''s first turn');
+create temp table e7w as select pg_temp.ans((select id from r2c), (select b from s2c), 3, true) as j;
+select is(((select j from e7w)->>'result'), 'win', 'b wins (pool exhausted flag or not)');
+select is((pg_temp.room((select id from r2c))).last_event->>'cleared', 'false', 'the winning lap had a failure');
+select is((select result from public.party_categories where room_id = (select id from r2c) and deck_no = 1), 'failed',
+  'so its category is failed');
+
+create temp table r2d as select pg_temp.mkroom(array['Shauna', 'Tierno']) as id;
+create temp table s2d as select pg_temp.at_seat((select id from r2d), 0) as a, pg_temp.at_seat((select id from r2d), 1) as b;
+update public.party_players set lives = 1 where room_id = (select id from r2d);
+select pg_temp.expire((select id from r2d));
+select public.party_timeout((select id from r2d));
+select pg_temp.expire((select id from r2d));
+create temp table e7t as select pg_temp.ans((select id from r2d), (select b from s2d), 4) as j;
+select is(((select j from e7t)->>'error'), 'too_late', 'the last one standing answers too late');
+select is(((select j from e7t)->'timeout'->>'over')::boolean, true, 'on their last life: game over');
+select is((pg_temp.room((select id from r2d))).winner_id, null::uuid, 'no winner');
+
 -- A player leaving off-turn so one is left doesn't end the game either: the one on turn must answer.
 create temp table r2b as select pg_temp.mkroom(array['Hilbert', 'Bianca']) as id;
 create temp table s2b as select pg_temp.turn((select id from r2b)) as on_turn,
