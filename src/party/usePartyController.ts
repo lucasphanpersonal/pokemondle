@@ -124,6 +124,15 @@ export function roundEndOf(state: PartyState, current: CategoryRow | null): Roun
   return toRoundEnd(room.last_event, { roomId: room.id, gameNo: room.game_no, ...rows, currentTier: current.tier })
 }
 
+/** The last player standing's winning answer (last_event kind 'win') and its category, or null. */
+function winningAnswerOf(event: RoomRow['last_event'], rows: ReturnType<typeof gameRows>): GameOverView['winningAnswer'] {
+  if (event?.kind !== 'win') return null
+  const category = rows.categories.find((c) => c.deck_no === event.deck_no)
+  if (!category) return null
+  const player = rows.players.find((p) => p.id === event.player_id)
+  return { category: category.parts, pokemonId: event.pokemon_id, playerId: event.player_id, nickname: player?.nickname ?? 'Someone' }
+}
+
 /** Maps a finished game's rows to the game over screen, or null while the room isn't 'over'. */
 export function toGameOverView(code: string, state: PartyState, meId: string): GameOverView | null {
   const room = state.room
@@ -141,6 +150,7 @@ export function toGameOverView(code: string, state: PartyState, meId: string): G
     hardest: hardest ? { category: hardest.parts, tier: hardest.tier } : null,
     rounds: room.round,
     finalTimeout: final?.kind === 'timeout' ? final : null,
+    winningAnswer: winningAnswerOf(room.last_event, rows),
   }
 }
 

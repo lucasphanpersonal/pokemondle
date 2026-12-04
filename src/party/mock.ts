@@ -19,6 +19,7 @@
  *   &parts=3              the category: 1 (Fire type, default), 2 (Fire, Stage 2), 3 (Water, Gen 1, Stage 1),
  *                         words (Blue, Over 100 kg, Levitate), pair (Bug and Flying, Gen 4) or pure (Monotype Fire)
  *   &out=1                the player after the one whose turn it is is out (0 lives)
+ *   &out=all              everyone but the player on turn is out: the last one standing must still answer to win
  *   &answers=4            answers already said this round (default 2)
  *   &round=5              the round number (the tier follows it)
  *   &secs=9               seconds left on the first turn (default the full turn time)
@@ -31,8 +32,8 @@
  *                         part (doesn't fit), used (already said) or long (a long name that doesn't fit)
  * Other players answer after 3 s; a turn that runs out costs a life (time's up) and the turn passes on in the same
  * category; the round ends once everyone in the lap has had a turn: cleared if nobody failed, over (with "Also fit" when
- * the last turn ran out) if somebody did. Either way the next category comes from the next round's tier, and the last
- * player with lives wins (the game over screen).
+ * the last turn ran out) if somebody did. Either way the next category comes from the next round's tier. The last
+ * player with lives must still answer to win (the game over screen); if they run out on their last life too, nobody wins.
  *
  *   &countdown=1          the round starts with the 3, 2, 1, Go! lead-in (also on each new round, after its moment)
  *
@@ -47,7 +48,8 @@
  *   &early=1              with timeout/out: the local countdown reaches zero first (the burst starts before the event)
  *
  * The game over screen:
- *   ?mock=over            open it straight away (with &players=2..8, &as=guest, &winner=me, &hardest=none, &end=gone)
+ *   ?mock=over            open it straight away (with &players=2..8, &as=guest, &winner=me, &hardest=none, &end=gone,
+ *                         &end=none: the last one standing ran out on their last life, so nobody won)
  */
 import { useEffect, useRef, useState } from 'react'
 import { PARTY_CONFIG, tierForRound, type TierId } from '../config/partyConfig.ts'
@@ -139,6 +141,12 @@ function gameFor(lobby: LobbyView, q: URLSearchParams): MockGame {
   }
   // A life already lost somewhere, so the rail shows an empty heart too.
   if (players.length > 3) players[players.length - 1].lives = Math.max(1, lobby.settings.lives - 1)
+  // &out=all: everyone but the player on turn is out: the last one standing must still answer to win.
+  if (q.get('out') === 'all') {
+    players.forEach((p, i) => {
+      if (i !== turnAt) Object.assign(p, { lives: 0, out: true })
+    })
+  }
   const fits = unusedEntries(category, POKEDEX, new Set())
   // A mid-lap time's up comes first in its lap (nobody has answered yet); the lap's end comes after everyone else.
   const moment = q.get('moment')
@@ -264,9 +272,13 @@ const lapDone = (g: Pick<MockGame, 'players' | 'lapTurns'>): boolean => g.player
  * The turn passes after an answer: the next living player gets a fresh timer. When everyone still in has had their turn
  * this round (or no answers are left), the lap ends (endLap).
  */
-function passTurn(game: MockGame, by: string, pokemonId: number, n: number): MockGame {
+function passTurn(game: MockGame, by: string, pokemonId: number, n: number): MockGame | MockWin {
   const player = game.players.find((p) => p.id === by)
   const answers = [{ id: `m${n}`, pokemonId, playerId: by, nickname: player?.nickname ?? '?' }, ...game.answers]
+  // The last player standing answered: they win.
+  if (game.players.filter((p) => !p.out).length === 1) {
+    return { game: { ...game, answers }, win: { category: game.category, pokemonId, playerId: by, nickname: player?.nickname ?? '?' }, cleared: game.lapFails === 0 }
+  }
   const left = answersLeftFor(game.category, answers, POKEDEX, POKEDEX_BY_ID)
   const played = { ...game, answers, lapTurns: [...game.lapTurns, by] }
   const lap = lapDone(played)
@@ -280,17 +292,25 @@ function passTurn(game: MockGame, by: string, pokemonId: number, n: number): Moc
   })
 }
 
+/** The last player standing's answer: the game is over and they won (the server's 'win' event). */
+interface MockWin {
+  game: MockGame
+  win: NonNullable<GameOverView['winningAnswer']>
+  /** Nobody failed in the winning lap: its category counts as cleared. */
+  cleared: boolean
+}
+
 /**
  * The turn's player ran out of time: they lose a life (out at 0) and the turn passes to the next living player in the
  * same category. If that was the lap's last turn the round is over ("Also fit" shows what nobody said) and the next
- * player starts a new category. `over` when one player is left.
+ * player starts a new category. `over` only when nobody is left: the last one standing must still answer to win.
  */
 function timeOut(game: MockGame): { game: MockGame; end: TimeoutEnd; over: boolean } {
   const turn = game.turnPlayerId
   const players = game.players.map((p) => (p.id === turn ? { ...p, lives: Math.max(0, p.lives - 1), out: p.lives <= 1 } : p))
   const failed = players.find((p) => p.id === turn)
   const played: MockGame = { ...game, players, lapTurns: turn ? [...game.lapTurns, turn] : game.lapTurns, lapFails: game.lapFails + 1 }
-  const over = players.filter((p) => !p.out).length <= 1
+  const over = players.every((p) => p.out)
   const roundOver = over || lapDone(played)
   const end: TimeoutEnd = {
     kind: 'timeout',
@@ -320,7 +340,14 @@ interface MockStats {
 }
 
 /** The game over screen for a finished mock game. */
-function overFrom(game: GameView, lobby: LobbyView, stats: MockStats, finalTimeout: TimeoutEnd | null, gone: string[] = []): GameOverView {
+function overFrom(
+  game: GameView,
+  lobby: LobbyView,
+  stats: MockStats,
+  finalTimeout: TimeoutEnd | null,
+  gone: string[] = [],
+  winningAnswer: GameOverView['winningAnswer'] = null,
+): GameOverView {
   const living = game.players.filter((p) => !p.out && !gone.includes(p.id))
   const winner = living.length === 1 ? living[0] : null
   const rows: ResultPlayer[] = game.players
@@ -348,20 +375,23 @@ function overFrom(game: GameView, lobby: LobbyView, stats: MockStats, finalTimeo
     hardest: hardest ? { category: hardest.category, tier: hardest.tier } : null,
     rounds: game.round,
     finalTimeout,
+    winningAnswer: winner ? winningAnswer : null,
   }
 }
 
-/** ?mock=over: a finished game for `lobby`'s players (the winner is the first other player, or you with &winner=me). */
+/**
+ * ?mock=over: a finished game for `lobby`'s players. The winner (the first other player, or you with &winner=me) was
+ * the last one standing and won with an answer; with &end=none they ran out on their last life too and nobody won.
+ */
 function overFor(lobby: LobbyView, q: URLSearchParams): GameOverView {
   const base = gameFor(lobby, new URLSearchParams({ round: '14' }))
   const meAt = base.players.findIndex((p) => p.id === lobby.meId)
   const winnerAt = q.get('winner') === 'me' ? meAt : base.players.findIndex((p) => p.id !== lobby.meId)
-  // In a bigger room one player left during the game (still listed, as "Left"). With &end=gone the game ended that way.
-  const endGone = q.get('end') === 'gone'
-  const goneAt = endGone || base.players.length > 3 ? base.players.findIndex((_, i) => i !== winnerAt && i !== meAt) : -1
-  const loserAt = endGone ? -1 : base.players.findIndex((_, i) => i !== winnerAt && i !== goneAt)
+  // In a bigger room one player left during the game (still listed, as "Left"); &end=gone shows that in any room.
+  const endNone = q.get('end') === 'none'
+  const goneAt = q.get('end') === 'gone' || base.players.length > 3 ? base.players.findIndex((_, i) => i !== winnerAt && i !== meAt) : -1
   const players = base.players.map((p, i) =>
-    i === winnerAt ? { ...p, lives: Math.min(2, p.lives) } : i === goneAt ? { ...p, lives: 1 } : { ...p, lives: 0, out: true },
+    i === winnerAt ? { ...p, lives: endNone ? 0 : Math.min(2, p.lives), out: endNone } : i === goneAt ? { ...p, lives: 1 } : { ...p, lives: 0, out: true },
   )
   const game: MockGame = { ...base, players, round: 14, tier: 'expert', category: CATEGORIES['3'], answers: [] }
   const stats: MockStats = {
@@ -375,11 +405,16 @@ function overFor(lobby: LobbyView, q: URLSearchParams): GameOverView {
             { category: CATEGORIES['3'], tier: 'expert', round: 12 },
           ],
   }
-  const final =
-    loserAt < 0
-      ? null
-      : timeOut({ ...game, players: players.map((p, i) => (i === loserAt ? { ...p, lives: 1, out: false } : p)), turnPlayerId: players[loserAt].id }).end
-  return overFrom(game, lobby, stats, final, goneAt < 0 ? [] : [players[goneAt].id])
+  const gone = goneAt < 0 ? [] : [players[goneAt].id]
+  if (endNone) {
+    const last = players[winnerAt]
+    const final = timeOut({ ...game, players: players.map((p, i) => (i === winnerAt ? { ...p, lives: 1, out: false } : p)), turnPlayerId: last.id }).end
+    return overFrom(game, lobby, stats, final, gone)
+  }
+  const pick = unusedEntries(game.category, POKEDEX, new Set())[0]
+  const w = players[winnerAt]
+  const win = pick ? { category: game.category, pokemonId: pick.id, playerId: w.id, nickname: w.nickname } : null
+  return overFrom(game, lobby, stats, null, gone, win)
 }
 
 /** The pretend PartyController. `route` seeds ?mock=lobby and ?mock=game with the address's room code. */
@@ -403,11 +438,23 @@ export function useMockParty(route: PartyRoute): PartyController & { inGame: boo
     lobbyRef.current = lobby
   })
 
-  /** Applies a change to the game, keeping the stats; a time-out that leaves one player ends the game. */
-  const step = (f: (g: MockGame) => MockGame | { game: MockGame; end: TimeoutEnd; over: boolean }) =>
+  /**
+   * Applies a change to the game, keeping the stats; the game ends when the last player standing answers (a win), or
+   * when a time-out leaves nobody (no winner).
+   */
+  const step = (f: (g: MockGame) => MockGame | MockWin | { game: MockGame; end: TimeoutEnd; over: boolean }) =>
     setGame((g) => {
       if (!g) return g
       const res = f(g)
+      if ('win' in res) {
+        stats.current.answers[res.win.playerId] = (stats.current.answers[res.win.playerId] ?? 0) + 1
+        if (res.cleared) stats.current.cleared.push({ category: g.category, tier: g.tier, round: g.round })
+        if (lobbyRef.current) {
+          const final = overFrom(res.game, lobbyRef.current, stats.current, null, [], res.win)
+          setTimeout(() => setOver(final), 0)
+        }
+        return null
+      }
       const next = 'over' in res ? res.game : res
       if (next === g) return g
       const lapAnswered = next.roundEnd !== g.roundEnd && (next.roundEnd?.kind === 'cleared' || next.roundEnd?.kind === 'round_over')

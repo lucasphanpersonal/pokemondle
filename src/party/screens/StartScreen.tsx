@@ -177,7 +177,7 @@ export function StartScreen({ initialCode, busy, error, onHost, onJoin, headingR
       <p>
         {joinFirst
           ? 'Pick a name and join your friends. Take turns naming a Pokémon that fits the category.'
-          : 'Take turns naming a Pokémon that fits the category before your timer runs out. The last player with lives wins.'}
+          : 'Take turns naming a Pokémon that fits the category before your timer runs out. The last player with lives wins, but still has to answer.'}
       </p>
       <form noValidate onSubmit={submit} className="mt-4 flex flex-col gap-4">
         <div className="flex flex-col gap-1.5 sm:gap-2">

@@ -504,6 +504,20 @@ describe('the deck without Realtime', () => {
     expect(s.categories['1:2'].result).toBe('failed')
   })
 
+  it("marks the winning answer's category from the win event's cleared flag", () => {
+    const won = (deckNo: number, cleared: boolean, t: string) =>
+      playingRoom({
+        status: 'over', round: deckNo, category_no: deckNo, turn_no: 9, last_activity: t, turn_player_id: null, deadline: null,
+        last_event: { kind: 'win', round: deckNo, player_id: 'p1', pokemon_id: 6, deck_no: deckNo, cleared, over: true, winner_id: 'p1' },
+      })
+    let s = run(initialPartyState(ROOM), snap({ categories: [cat(1, 1), cat(1, 2)] }))
+    s = run(s, change('party_rooms', 'UPDATE', won(1, true, '2026-11-27T10:00:02.000Z')))
+    expect(s.categories['1:1'].result).toBe('cleared')
+    s = run(initialPartyState(ROOM), snap({ categories: [cat(1, 1), cat(1, 2)] }))
+    s = run(s, change('party_rooms', 'UPDATE', won(2, false, '2026-11-27T10:00:02.000Z')))
+    expect(s.categories['1:2'].result).toBe('failed')
+  })
+
   it('a deck read that lands after the event is marked too, and a stale read never clears a marked result', () => {
     const ended = playingRoom({
       round: 2, category_no: 2, turn_no: 6, last_activity: '2026-11-27T10:00:02.000Z',

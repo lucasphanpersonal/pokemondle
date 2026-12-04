@@ -122,6 +122,15 @@ describe('turnText', () => {
     expect(turnText({ players, turnPlayerId: 'm', meId: 'b', category: fire }).prompt).toMatch(/^You're out/)
     expect(turnText({ players, turnPlayerId: 'm', meId: 'zz', category: fire }).prompt).toMatch(/^You're watching/)
   })
+  it('tells the last player standing they still have to answer to win', () => {
+    const lastOne = players.map((p) => (p.id === 'm' ? { ...p, lives: 0, out: true } : p))
+    expect(turnText({ players: lastOne, turnPlayerId: 'a', meId: 'a', category: fire }).prompt).toBe(
+      'Last one in! Name a Fire type, Stage 2 to win!',
+    )
+    expect(turnText({ players: lastOne, turnPlayerId: 'a', meId: 'm', category: fire }).prompt).toBe(
+      "You're out, so you're watching. Ash needs a Fire type, Stage 2 to win.",
+    )
+  })
 })
 
 describe('answers', () => {

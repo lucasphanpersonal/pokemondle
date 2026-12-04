@@ -187,11 +187,20 @@ select is(pg_temp.turn((select id from r1)), (select b from s), 'after c (a is o
 update public.party_players set lives = 1 where id = (select b from s);
 select pg_temp.expire((select id from r1), 1000);
 create temp table fin as select public.party_timeout((select id from r1)) as j;
-select is(((select j from fin)->>'over')::boolean, true, 'last life lost ends the game mid-lap');
+-- b is out and c is the last one standing, but the game goes on: c must still answer to win (migration 20261203000000).
+select is(((select j from fin)->>'out')::boolean, true, 'b loses their last life');
+select is(((select j from fin)->>'over'), null, 'one player left: no game over yet');
+select is((pg_temp.room((select id from r1))).status, 'playing', 'still playing with one player left');
+select is(pg_temp.turn((select id from r1)), (select c from s), 'the last one standing plays their turn');
+create temp table win as select pg_temp.ans((select id from r1), (select c from s), 12) as j;
+select is(((select j from win)->>'result'), 'win', 'their answer wins');
 select is((pg_temp.room((select id from r1))).status, 'over', 'game over status');
-select is((pg_temp.room((select id from r1))).winner_id, (select c from s), 'the last player with lives wins');
+select is((pg_temp.room((select id from r1))).winner_id, (select c from s), 'the last player standing wins with an answer');
+select is((pg_temp.room((select id from r1))).last_event->>'kind', 'win', 'last_event: win');
+select is((pg_temp.room((select id from r1))).last_event->>'pokemon_id', '12', 'the win names the winning answer');
+select is((pg_temp.room((select id from r1))).last_event->>'over', 'true', 'the win event ends the game');
 select is((pg_temp.room((select id from r1))).deadline, null::timestamptz, 'no deadline after the game');
-select is((pg_temp.ans((select id from r1), (select c from s), 12)->>'error'), 'not_playing', 'no answers after the game');
+select is((pg_temp.ans((select id from r1), (select c from s), 13)->>'error'), 'not_playing', 'no answers after the game');
 select is((public.party_timeout((select id from r1))->>'acted')::boolean, false, 'no timeouts after the game');
 
 -- ------------------------------------------------------------ play again ----
@@ -238,11 +247,14 @@ select is(pg_temp.turn((select id from r3)), (select b from s3), 'dropped player
 -- Coming back mid-game does not put them back in the turn order.
 select is((public.party_heartbeat((select c from s3), pg_temp.tok((select c from s3)))->>'present')::boolean, false,
   'dropped player stays out of the turn order for this game');
--- Dropped on their own turn: treated as a timeout, and the game ends with one player left.
+-- Dropped on their own turn: treated as a timeout. One player is left, and they must still answer to win.
 update public.party_tokens set last_seen = now() - interval '61 seconds' where player_id = (select b from s3);
 select is(public.party_sweep(), 1, 'sweep drops the turn player');
 select is(pg_temp.lives((select b from s3)), 2, 'dropped on their turn loses a life');
-select is((pg_temp.room((select id from r3))).status, 'over', 'one player left: game over');
+select is((pg_temp.room((select id from r3))).status, 'playing', 'one player left: the game goes on');
+select is(pg_temp.turn((select id from r3)), (select a from s3), 'the last player in the turn order is on turn');
+select is((pg_temp.ans((select id from r3), (select a from s3), 32)->>'result'), 'win', 'their answer wins');
+select is((pg_temp.room((select id from r3))).status, 'over', 'game over');
 select is((pg_temp.room((select id from r3))).winner_id, (select a from s3), 'the last player in the turn order wins');
 
 -- -------------------------------------------------------- host hand-off ----
