@@ -256,26 +256,24 @@ test('hints: each offered once when it unlocks, optional, and shown for the rest
   await guess(page, await nonAnswer(page, 'daily', ['Pidgey', 'Zubat']))
   await expect(page.getByRole('columnheader', { name: 'Gen' })).toHaveCount(0)
   const prompt = page.getByRole('alertdialog')
-  const pairs = [['Rattata', 'Spearow'], ['Caterpie', 'Weedle'], ['Ekans', 'Sandshrew'], ['Oddish', 'Paras']]
+  const pairs = [['Rattata', 'Spearow'], ['Caterpie', 'Weedle'], ['Ekans', 'Sandshrew'], ['Oddish', 'Paras'], ['Venonat', 'Diglett'], ['Meowth', 'Psyduck']]
+  // From the fifth guess each guess unlocks the next hint and offers it once: Rarity, Stat total, then Gen.
+  const offers: Record<number, string> = { 3: 'Rarity hint', 4: 'Stat total hint', 5: 'Gen hint' }
   for (const [i, pair] of pairs.entries()) {
     await expect(prompt).toHaveCount(0)
     await guess(page, await nonAnswer(page, 'daily', pair))
-    // After the third guess the Rarity hint pops up; No thanks leaves it in the HINT side tab for later.
-    if (i === 1) {
-      await expect(page.getByRole('alertdialog', { name: 'Rarity hint' })).toBeVisible({ timeout: 15_000 })
+    if (offers[i]) {
+      await expect(page.getByRole('alertdialog', { name: offers[i] })).toBeVisible({ timeout: 15_000 })
+      // No thanks leaves it in the HINT side tab for later.
       await prompt.getByRole('button', { name: 'No thanks' }).click()
     }
   }
-  await expect.poll(async () => (await savedGame(page, 'daily'))?.guessIds).toHaveLength(5)
-
-  // After the fifth guess the Gen hint pops up.
-  await expect(page.getByRole('alertdialog', { name: 'Gen hint' })).toBeVisible({ timeout: 15_000 })
-  await prompt.getByRole('button', { name: 'No thanks' }).click()
+  await expect.poll(async () => (await savedGame(page, 'daily'))?.guessIds).toHaveLength(7)
   await expect(prompt).toHaveCount(0)
   const hintTab = page.getByRole('button', { name: /^Hints/ })
   await expect(hintTab).toBeVisible()
 
-  // Neither is offered again after a reload.
+  // None is offered again after a reload.
   await page.reload()
   await expect(guessBox(page)).toBeEnabled()
   await expect(prompt).toHaveCount(0)
@@ -284,9 +282,8 @@ test('hints: each offered once when it unlocks, optional, and shown for the rest
   const gen = (pokedex as { id: number; generation: number }[]).find((p) => p.id === target)!.generation
   await hintTab.click()
   const panel = page.getByRole('region', { name: 'Hints' })
-  // The later hints are still locked.
+  // The last hint is still locked.
   await expect(panel).toContainText('Unlocks after 8 guesses')
-  await expect(panel).toContainText('Unlocks after 12 guesses')
   const show = panel.getByRole('button', { name: 'Show the Gen hint' })
   // Show hint ignores taps for half a second after it appears.
   await expect(show).toHaveAttribute('aria-disabled', 'true')

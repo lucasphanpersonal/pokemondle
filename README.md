@@ -179,7 +179,7 @@ scripts/makeIcons.ts          builds the tab icon, home-screen icons and manifes
 scripts/icons/pokeball.txt    the hand-drawn Poké Ball (16x16 and 32x32 grids, one letter per colour); its 16x16 grid is also drawn in-game, at 1x, by CaptureScene and PixelBall (the board's guess count)
 src/lib/pokeballArt.ts        its palette and parser, shared by makeIcons.ts, the catch/escape scene and PixelBall (plus the pixel star)
 public/                       favicon.ico, apple-touch-icon.png, manifest.json and its icons (generated, committed)
-src/components/               Header, SearchBar, GuessGrid, FeedbackRow, ResultModal, HistoryModal, HelpModal (its Display & sound section and fan-project note are in HelpSections, shared with Party's Help), GiveUpModal, GensModal, HintPrompt, SideTabs (TypeTracker, HintPanel, HintStats, hintContent), Modal, and pixel icons (PixelBall, PixelBulb, PixelGear)
+src/components/               Header, SearchBar, GuessGrid, FeedbackRow, ResultModal, HistoryModal, HelpModal (its Display & sound section and fan-project note are in HelpSections, shared with Party's Help), GiveUpModal, GensModal, HintPrompt, SideTabs (TypeTracker, HintPanel, hintContent), Modal, and pixel icons (PixelBall, PixelBulb, PixelGear)
 src/hooks/usePokemondle.ts    game state (target, guesses, status), saved to localStorage (answer id scrambled, see below)
 src/lib/history.ts            Daily history (solved and given up), streak maths, Endless stats and recent Endless games (pure, tested)
 src/hooks/useAnalytics.ts     wraps guesses with anonymous analytics
@@ -260,14 +260,11 @@ supabase/migrations/20261128160000_party_deck_off_realtime.sql  Party: the dealt
   Shared Ability lists every ability the two share (hidden abilities count). With no match it is red and lists all of
   the guess's own abilities instead.
   Guessing the exact answer always turns every tile green. (Forms with no ability data on PokéAPI, like the new Legends Z-A Megas, borrow their base species' abilities in the data script.)
-- **Hints**: four optional hints, one mode for everyone (Hard mode and its Gen column were removed). They unlock at
-  growing guess counts, least helpful first (`HINTS` in `src/lib/hints.ts`, which also records the reasoning):
-  **Rarity** after 3 guesses (Legendary, Mythical, Baby, or none of those; about 0.7 bits, since nine in ten answers are
-  none of those), **Gen** after 5 (one of nine, about 3.1 bits; unchanged since Nov 2026), **Stat total** after 8
-  (whether the answer's base stat total is higher or lower than each guess, ▲▼ like Height and Weight; about 2.8 bits at
-  7 guesses and growing with every guess) and **First letter** after 12 (of the species name, so "Mega Venusaur" gives V;
-  about 4.2 bits, and far more with the search box, so it is the last resort). The gaps grow (2, 3, 4 guesses) as the
-  hints give more away. An Endless game drawn from a single Gen leaves out the Gen hint (`hintsFor` in `src/lib/game.ts`).
+- **Hints**: four optional hints, one mode for everyone (Hard mode and its Gen column were removed). From the 5th
+  guess each guess unlocks the next one (`HINTS` in `src/lib/hints.ts`; order and counts are Lucas's, 2026-12-10):
+  **Rarity** after 5 guesses (Legendary, Mythical, Baby, or none of those), **Stat total** after 6 (the answer's base
+  stat total as a number), **Gen** after 7 and **First letter** after 8 (of the species name, so "Mega Venusaur" gives
+  V). An Endless game drawn from a single Gen leaves out the Gen hint (`hintsFor` in `src/lib/game.ts`).
   The data (`rarity`, `baseStatTotal`, `speciesName`) comes from PokéAPI via the data script.
   When a hint unlocks, after its row has flipped in, an in-game style text box pops up in the middle of the screen over
   the dimmed background (`src/components/HintPrompt.tsx`; texts in `src/components/hintContent.tsx`). Its question types
@@ -275,15 +272,14 @@ supabase/migrations/20261128160000_party_deck_off_realtime.sql  Party: the dealt
   the left and **No thanks** (white) on the right, where players expect "next". No thanks is focused, so a stray Enter
   never spends the hint. Taps and keys are ignored for 0.5 s after the box opens and again after the two buttons appear
   (`HINT_GUARD_MS`; the buttons are `aria-disabled` meanwhile), so a tap meant for the board can't accept by accident.
-  Show hint types out the hint with a stepping ▼; advancing closes it. Esc or a tap on the dimmed background means No
+  The question offers the next hint and says what it tells ("7 guesses and still searching? Want the next hint? I can tell you which Gen this Pokémon is from."). Show hint types out the hint with a stepping ▼; advancing closes it. Esc or a tap on the dimmed background means No
   thanks. Each hint pops up once per game; if several are waiting (a save restored mid-game), only the newest is
   offered (`localStorage['pokemondle:hint-offered']`: per mode, the game and the hints offered in it; the old form, just
   the game id, counts as Rarity and Gen offered). After that the hints live in the **◀ HINT** side tab on the right edge
   of the screen, under **◀ TYPES** (see Side tabs below), so they never crowd the main page. Its **Hints** panel
   (`src/components/HintPanel.tsx`) lists all four, each under its name with the pixel bulb (`PixelBulb.tsx`): locked
-  ("Unlocks after 8 guesses. 2 more guesses to go."), then a red **Show hint** button with the same 0.5 s guard, then the
-  hint itself for the rest of the game. The Stat total hint shows the closest guess below and above the answer, each
-  with the board's ▲/▼ mark ("Higher than Pikachu (320)"; `src/components/HintStats.tsx`), and updates as you guess.
+  ("Unlocks after 8 guesses. 1 more guess to go."), then a red **Show hint** button with the same 0.5 s guard, then the
+  hint itself for the rest of the game.
   Once the Gen hint is taken the tab itself reads **◀ GEN N**. A finished game shows "Not used this game." for hints
   not taken. The save gets `hinted: true` and `hints` (the ids taken, in order), the result screen shows **Used the Gen
   hint** (one hint) or **Used N hints**, and History marks the game with a bulb. A hinted win still counts as a win and

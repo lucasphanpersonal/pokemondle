@@ -285,7 +285,7 @@ export default function App() {
           key={`${gameId}:${promptHint}`}
           label={`${HINT_NAMES[promptHint]} hint`}
           offer={hintOfferText(promptHint, game.guesses.length)}
-          reveal={hintRevealText(promptHint, game.targetPokemon, game.guesses)}
+          reveal={hintRevealText(promptHint, game.targetPokemon)}
           onTake={() => takePromptHint(promptHint)}
           onClose={closeHintPrompt}
         />
@@ -322,7 +322,7 @@ export default function App() {
 
 /**
  * The hints already offered by pop-up in this mode's game. Before there were several hints the store held just the game
- * it last offered the Gen hint in; that game had 5+ guesses, so the Rarity hint (3) had passed too.
+ * it last offered the Gen hint in; that game had 5+ guesses, so the Rarity hint (5) had been reached too.
  */
 function offeredHints(raw: unknown, gameId: string): HintId[] {
   if (raw === gameId) return ['rarity', 'gen']

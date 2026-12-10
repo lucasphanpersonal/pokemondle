@@ -132,7 +132,7 @@ describe('hints', () => {
       expect(canTakeHint(withGuesses(after - 1), id)).toBe(false)
       expect(canTakeHint(withGuesses(after), id)).toBe(true)
     }
-    expect(hintAfter('gen')).toBe(5)
+    expect(HINTS.map((h) => [h.id, h.after])).toEqual([['rarity', 5], ['stats', 6], ['gen', 7], ['letter', 8]])
   })
   it('can each be taken once, only while the game is open', () => {
     const g = withGuesses(hintAfter('gen'))
@@ -148,7 +148,7 @@ describe('hints', () => {
     expect(canTakeHint(giveUp(g), 'gen')).toBe(false)
   })
   it('leave out the Gen hint when the game has only one Gen', () => {
-    const oneGen = { ...withGuesses(12), gens: [1] }
+    const oneGen = { ...withGuesses(hintAfter('letter')), gens: [1] }
     expect(hintsFor(oneGen)).toEqual(['rarity', 'stats', 'letter'])
     expect(canTakeHint(oneGen, 'gen')).toBe(false)
     expect(hintsFor({ ...oneGen, gens: [1, 2] })).toEqual(HINT_IDS)

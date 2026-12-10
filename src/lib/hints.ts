@@ -1,25 +1,16 @@
 import type { Pokemon } from '../types/pokemon'
 
 /**
- * The optional hints in Daily and Endless, from least to most helpful. Each unlocks at its own guess count and can be
- * taken once per game; the later ones give more away, so they wait longer.
- *
- * Why this order (measured on the full dataset, 1,351 entries, as bits of information a hint gives on average):
- * - rarity  ≈ 0.7 bits. Nine in ten answers are "none of those", which rules out only the ~13% that are Legendary,
- *           Mythical or Baby; a rare answer is a big tell, but it seldom is one. Cheap, so it comes first.
- * - gen     ≈ 3.1 bits (one Gen of nine). Kept at 5 guesses, where it has been since Nov 2026.
- * - stats   ≈ 2.8 bits after 7 guesses, 3.1 after 9, 3.6 after 12, and it keeps growing with every guess, because each
- *           guess is compared (▲▼ like Height and Weight). By the time it unlocks it already beats the Gen hint.
- * - letter  ≈ 4.2 bits on its own (one of ~26 letters), and far more in play: typing that letter in the search box
- *           lists the candidates. It is the last resort.
- *
- * The gaps grow (2, 3, 4 guesses) as each hint gives more away, so an early hint never arrives on top of a strong one.
+ * The optional hints in Daily and Endless, in the order they unlock. Each unlocks at its own guess count, is offered
+ * once by pop-up when it does, and can be taken once per game (all optional). Order and counts are Lucas's call
+ * (2026-12-10): one new hint per guess from the 5th, Rarity (Legendary, Mythical, Baby or none), the base stat total
+ * as a number, the Gen, then the first letter of the species name.
  */
 export const HINTS = [
-  { id: 'rarity', after: 3 },
-  { id: 'gen', after: 5 },
-  { id: 'stats', after: 8 },
-  { id: 'letter', after: 12 },
+  { id: 'rarity', after: 5 },
+  { id: 'stats', after: 6 },
+  { id: 'gen', after: 7 },
+  { id: 'letter', after: 8 },
 ] as const
 
 export type HintId = (typeof HINTS)[number]['id']
@@ -69,40 +60,7 @@ export function letterText(p: Pick<Pokemon, 'name' | 'speciesName'>): string {
   return nameHidesSpecies(p) ? `Its species name starts with ${letter}!` : `Its name starts with ${letter}!`
 }
 
-/**
- * What the guesses so far say about the answer's base stat total, the way ▲▼ work on Height and Weight: the closest
- * guess below it (the answer is higher), the closest guess above it (the answer is lower), or a guess with the very
- * same total. Ties between guesses go to the latest one.
- */
-export interface StatBounds {
-  /** The answer's total is higher than this guess's (the highest such guess). */
-  above: Pokemon | null
-  /** The answer's total is lower than this guess's (the lowest such guess). */
-  below: Pokemon | null
-  /** A guess with the same total, if any (the answer's total is then known). */
-  same: Pokemon | null
-}
-
-export function statBounds(target: Pick<Pokemon, 'id' | 'baseStatTotal'>, guesses: readonly Pokemon[]): StatBounds {
-  let above: Pokemon | null = null
-  let below: Pokemon | null = null
-  let same: Pokemon | null = null
-  for (const g of guesses) {
-    if (g.id === target.id) continue
-    if (g.baseStatTotal === target.baseStatTotal) same = g
-    else if (g.baseStatTotal < target.baseStatTotal) {
-      if (!above || g.baseStatTotal >= above.baseStatTotal) above = g
-    } else if (!below || g.baseStatTotal <= below.baseStatTotal) below = g
-  }
-  return { above, below, same }
-}
-
-/** The stat total hint as a sentence for the pop-up and screen readers. */
-export function statsText(b: StatBounds): string {
-  if (b.same) return `Its base stat total is the same as ${b.same.name}'s: ${b.same.baseStatTotal}.`
-  const parts: string[] = []
-  if (b.above) parts.push(`higher than ${b.above.name}'s ${b.above.baseStatTotal}`)
-  if (b.below) parts.push(`lower than ${b.below.name}'s ${b.below.baseStatTotal}`)
-  if (parts.length === 0) return 'Your guesses will now show if its base stat total is higher or lower.'
-  return `Its base stat total is ${parts.join(' and ')}.`
+/** The stat total hint as a sentence. */
+export function statsText(p: Pick<Pokemon, 'baseStatTotal'>): string {
+  return `Its base stat total is ${p.baseStatTotal}!`
 }

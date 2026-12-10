@@ -134,12 +134,12 @@ export function HelpModal({ onClose }: HelpModalProps) {
           </div>
         </dl>
         <p>
-          <span className="inline-flex items-center gap-1.5 align-middle"><PixelBulb /><strong>Hints:</strong></span> stuck? Hints
-          unlock as you guess, each more helpful than the last: after {hintAfter('rarity')} guesses whether it's Legendary,
-          Mythical or a Baby, after {hintAfter('gen')} its Gen (not in an Endless game limited to one Gen), after {hintAfter('stats')} whether its base stat total is higher
-          or lower than your guesses (▲▼, against the closest on each side), and after {hintAfter('letter')} the first letter of its name. Take them from the{' '}
-          <strong>◀ HINT</strong> tab on the right edge of the screen (it shows the Gen once you take that one). Hints are
-          optional and a hinted win still counts.
+          <span className="inline-flex items-center gap-1.5 align-middle"><PixelBulb /><strong>Hints:</strong></span> stuck? From{' '}
+          {hintAfter('rarity')} guesses on, each guess unlocks a new hint: whether it's Legendary,
+          Mythical or a Baby (after {hintAfter('rarity')}), its base stat total (after {hintAfter('stats')}), its Gen (after{' '}
+          {hintAfter('gen')}; not in an Endless game limited to one Gen) and the first letter of its name (after{' '}
+          {hintAfter('letter')}). A pop-up offers each one as it unlocks; they also wait in the <strong>◀ HINT</strong> tab on
+          the right edge of the screen (it shows the Gen once you take that one). Hints are optional and a hinted win still counts.
         </p>
         <p>
           <strong>Type tracker:</strong> tap the <strong>◀ TYPES</strong> tab on the right edge of the screen, then tap types to
