@@ -24,6 +24,7 @@ export type PartKind =
   | 'move' // can learn one of a few famous moves
   | 'evo' // how it evolves further (stone, trade, happiness), or it has no evolution family
   | 'gender' // genderless
+  | 'group' // a hand-made list: starter lines, fossils, Ultra Beasts, Paradox Pokémon, Eeveelutions
 
 export type FormValue = 'mega' | 'regional' | 'gmax'
 export type SizeValue = 'heavy' | 'tall' | 'tiny'
@@ -31,6 +32,7 @@ export type RegionValue = 'Alolan' | 'Galarian' | 'Hisuian'
 /** long: 10+ letters; double: the same letter twice in a row; spaced: a space or hyphen; endsE: ends in E. */
 export type NameValue = 'long' | 'double' | 'spaced' | 'endsE'
 export type RarityValue = 'legendary' | 'mythical' | 'baby' | 'pseudo'
+export type GroupValue = 'starter' | 'fossil' | 'ultraBeast' | 'paradox' | 'eeveelution'
 /** stone, trade, happiness: evolves further that way; none: its species has no evolution family. */
 export type EvoValue = 'stone' | 'trade' | 'happiness' | 'none'
 
@@ -56,6 +58,7 @@ export type Part =
   | { kind: 'move'; value: string }
   | { kind: 'evo'; value: EvoValue }
   | { kind: 'gender'; value: 'none' }
+  | { kind: 'group'; value: GroupValue }
 
 /** A category is one to three parts, and an answer must fit all of them. */
 export type Category = readonly Part[]

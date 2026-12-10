@@ -22,7 +22,8 @@
  *                         names (Starts with S, Space or hyphen in name, Galarian form) or
  *                         long (Weak to Fighting, Yellow, 10+ letter name),
  *                         rarity (Dragon type, Pseudo-legendary line, Can learn Flamethrower),
- *                         legend (Legendary, Genderless, Can learn Thunderbolt) or evo (Normal type, Evolves by happiness)
+ *                         legend (Legendary, Genderless, Can learn Thunderbolt), evo (Normal type, Evolves by happiness),
+ *                         group (Starter line, Gen 4, Name ends in E) or eevee (Eeveelution)
  *   &out=1                the player after the one whose turn it is is out (0 lives)
  *   &out=all              everyone but the player on turn is out: the last one standing must still answer to win
  *   &answers=4            answers already said this round (default 2)
@@ -115,6 +116,8 @@ const CATEGORIES: Record<string, Category> = {
   rarity: [{ kind: 'rarity', value: 'pseudo' }, { kind: 'type', value: 'Dragon' }, { kind: 'move', value: 'Flamethrower' }],
   legend: [{ kind: 'rarity', value: 'legendary' }, { kind: 'gender', value: 'none' }, { kind: 'move', value: 'Thunderbolt' }],
   evo: [{ kind: 'evo', value: 'happiness' }, { kind: 'type', value: 'Normal' }],
+  group: [{ kind: 'group', value: 'starter' }, { kind: 'gen', value: 4 }, { kind: 'name', value: 'endsE' }],
+  eevee: [{ kind: 'group', value: 'eeveelution' }],
 }
 
 /** The categories later rounds deal, by tier (round 1 uses &parts). */

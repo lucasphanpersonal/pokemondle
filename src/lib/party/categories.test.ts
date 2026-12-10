@@ -140,6 +140,17 @@ describe('partFits (one test per part)', () => {
     ['evo: none, a final stage still has a line', { kind: 'evo', value: 'none' }, charizard, false],
     ['genderless', { kind: 'gender', value: 'none' }, byName('Magnemite'), true],
     ['genderless, not', { kind: 'gender', value: 'none' }, charizard, false],
+    ['starter line: every stage', { kind: 'group', value: 'starter' }, charizard, true],
+    ['starter line: forms too', { kind: 'group', value: 'starter' }, byName('Hisuian Typhlosion'), true],
+    ['starter line, not', { kind: 'group', value: 'starter' }, byName('Pikachu'), false],
+    ['fossil', { kind: 'group', value: 'fossil' }, byName('Aerodactyl'), true],
+    ['fossil, not', { kind: 'group', value: 'fossil' }, charizard, false],
+    ['Ultra Beast', { kind: 'group', value: 'ultraBeast' }, byName('Nihilego'), true],
+    ['Ultra Beast: Necrozma is not one', { kind: 'group', value: 'ultraBeast' }, byName('Necrozma'), false],
+    ['Paradox', { kind: 'group', value: 'paradox' }, byName('Iron Valiant'), true],
+    ['Paradox: Koraidon is left out', { kind: 'group', value: 'paradox' }, byName('Koraidon'), false],
+    ['Eeveelution', { kind: 'group', value: 'eeveelution' }, byName('Sylveon'), true],
+    ['Eeveelution: not Eevee itself', { kind: 'group', value: 'eeveelution' }, byName('Eevee'), false],
   ]
   for (const [name, part, pokemon, expected] of cases) {
     it(name, () => expect(partFits(part, pokemon)).toBe(expected))
@@ -256,7 +267,11 @@ describe('checkAnswer and its reasons', () => {
       [{ kind: 'evo', value: 'happiness' }, "Charmander doesn't evolve by happiness"],
       [{ kind: 'evo', value: 'none' }, 'Charmander has an evolution family'],
       [{ kind: 'gender', value: 'none' }, "Charmander isn't genderless"],
+      [{ kind: 'group', value: 'fossil' }, "Charmander isn't a Fossil"],
+      [{ kind: 'group', value: 'ultraBeast' }, "Charmander isn't an Ultra Beast"],
+      [{ kind: 'group', value: 'eeveelution' }, "Charmander isn't an Eeveelution"],
     ]
+    expect(reasonFor([{ kind: 'group', value: 'starter' }], 'Pikachu')).toBe("Pikachu isn't from a starter line")
     for (const [part, text] of reasons) expect(reasonFor([part], 'Charmander')).toBe(text)
     expect(reasonFor([{ kind: 'name', value: 'long' }], 'Pikachu')).toBe('Pikachu has fewer than 10 letters')
     // Name parts talk about the species name, which is what they check.
@@ -308,6 +323,9 @@ describe('labels', () => {
     expect(categorySentence([{ kind: 'rarity', value: 'baby' }])).toBe('a Baby Pokémon')
     expect(categorySentence([{ kind: 'rarity', value: 'pseudo' }])).toBe('a Pokémon from a pseudo-legendary line')
     expect(categorySentence([{ kind: 'gender', value: 'none' }])).toBe('a Genderless Pokémon')
+    expect(categorySentence([{ kind: 'group', value: 'fossil' }])).toBe('a Fossil Pokémon')
+    expect(categorySentence([{ kind: 'group', value: 'paradox' }, { kind: 'type', value: 'Fighting' }])).toBe('a Fighting type, Paradox')
+    expect(categorySentence([{ kind: 'group', value: 'starter' }, { kind: 'gen', value: 4 }])).toBe('a Gen 4 Pokémon from a starter line')
     expect(categorySentence([{ kind: 'move', value: 'Surf' }])).toBe('a Pokémon able to learn Surf')
     expect(categorySentence([{ kind: 'evo', value: 'stone' }])).toBe('a Pokémon evolving with a stone')
     expect(
@@ -332,6 +350,9 @@ describe('labels', () => {
     // Baby is a small pool, so it counts as two columns, like a pair.
     expect(categoryColumns([{ kind: 'rarity', value: 'baby' }])).toBe(2)
     expect(categoryColumns([{ kind: 'rarity', value: 'legendary' }])).toBe(1)
+    expect(categoryColumns([{ kind: 'group', value: 'ultraBeast' }])).toBe(2)
+    expect(categoryColumns([{ kind: 'group', value: 'eeveelution' }])).toBe(3)
+    expect(categoryParts([{ kind: 'group', value: 'starter' }])).toEqual(['Starter line'])
   })
 })
 
@@ -354,7 +375,7 @@ describe('part catalog', () => {
   it('offers every kind and leaves out rare abilities', () => {
     const catalog = partCatalog(dex)
     const kinds = new Set(catalog.map((p) => p.kind))
-    const all = ['type', 'pure', 'pair', 'gen', 'color', 'stage', 'form', 'eggGroup', 'ability', 'size', 'weak', 'weak4', 'immune', 'region', 'letter', 'name', 'rarity', 'move', 'evo', 'gender']
+    const all = ['type', 'pure', 'pair', 'gen', 'color', 'stage', 'form', 'eggGroup', 'ability', 'size', 'weak', 'weak4', 'immune', 'region', 'letter', 'name', 'rarity', 'move', 'evo', 'gender', 'group']
     for (const kind of all) {
       expect(kinds.has(kind as Part['kind'])).toBe(true)
     }
@@ -485,6 +506,14 @@ describe('dealDeck', () => {
         for (const { category, tier } of dealDeck(`cols-${players}-${i}`, players, dex, { size: 14 })) {
           expect(PARTY_TIERS.find((t) => t.id === tier)!.columns).toContain(categoryColumns(category))
         }
+      }
+    }
+  }, 60_000)
+  it('never deals a part that rules nothing out (every Paradox Pokémon is Gen 9)', () => {
+    for (let i = 0; i < 60; i++) {
+      for (const { category, pool } of dealDeck(`idle-${i}`, 3, dex)) {
+        if (category.length < 2) continue
+        for (const part of category) expect(poolOf(category.filter((q) => q !== part), dex)).toBeGreaterThan(pool)
       }
     }
   }, 60_000)
