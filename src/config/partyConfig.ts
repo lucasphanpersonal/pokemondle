@@ -28,8 +28,9 @@ export interface TierConfig {
    */
   kindWeights: Readonly<Record<string, number>>
   /**
-   * Smallest pool for a category that contains a two-type pair, when that is lower than minPool. Pairs are small
-   * (the biggest has about 30 entries), so without this Medium (minPool 20) could hardly ever deal one.
+   * Smallest pool for a category that contains a two-type pair or a form with a type ("Mega, Dragon type"), when that
+   * is lower than minPool. Both are small (the biggest pair has about 30 entries, Mega + Dragon 19), so without this
+   * Medium (minPool 20) could hardly ever deal one.
    */
   pairMinPool?: number
 }
@@ -103,6 +104,12 @@ export const PARTY_CONFIG = {
    * many through on a turn, so the dealer divides its pool by this before checking it against the tier's pool range.
    */
   chainPoolDivisor: 10,
+  /**
+   * How often a form part (Mega, G-Max, regional, Alolan / Galarian / Hisuian) that the dealer draws comes with a type,
+   * in tiers with room for two columns: "Galarian, Psychic type" asks for real knowledge, where "Galarian" alone is a
+   * list most players know by heart.
+   */
+  formTypeChance: 0.5,
   /** "10+ letter name". */
   longNameLetters: 10,
   /** Size parts: "over 100 kg", "over 2 m", "under 0.5 m". */

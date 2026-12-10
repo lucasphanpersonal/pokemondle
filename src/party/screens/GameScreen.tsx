@@ -458,6 +458,8 @@ export function GameScreen({ view, onAnswer, onMiss, onLeave, onTimeUp, busy, er
               pokedex={POKEDEX}
               // Suggestions are never filtered: not to the category, not even to what was said (that would give answers away).
               guessedIds={NO_IDS}
+              // Only the species' own name is searched: typing "Galarian" or "Mega" would list a form category's answers.
+              speciesOnly
               onGuess={onGuess}
               disabled={!live && !queueOpen}
               doneText={turn.mine ? (locked ? 'Get ready…' : expired ? 'Time’s up!' : sentName ? `Sending ${sentName}…` : 'Sending…') : turn.waiting}

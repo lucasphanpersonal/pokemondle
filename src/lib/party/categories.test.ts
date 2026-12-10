@@ -20,6 +20,7 @@ import {
   partFamily,
   partFits,
   partKey,
+  smallPairing,
   poolOf,
   answersLeft,
   unusedEntries,
@@ -589,6 +590,18 @@ describe('dealDeck', () => {
     }
   })
 
+  it('sometimes deals a form with a type in Medium ("Mega, Dragon type"), never in one-column Easy', () => {
+    let formType = 0
+    for (let n = 0; n < 200; n++) {
+      for (const e of dealDeck(`form-${n}`, 4, dex, { size: 15 })) {
+        const form = e.category.some((p) => p.kind === 'form' || p.kind === 'region')
+        if (form && e.tier === 'easy') expect(e.category).toHaveLength(1)
+        if (form && e.tier === 'medium' && e.category.length === 2 && e.category.some((p) => p.kind === 'type')) formType++
+      }
+    }
+    expect(formType).toBeGreaterThan(0)
+  })
+
   it('1,000 seeded decks for 8 players always keep the pool rule, with no repeats and no back-to-back part', () => {
     for (let n = 0; n < 1000; n++) {
       const deck = dealDeck(`game-${n}`, 8, dex)
@@ -597,7 +610,7 @@ describe('dealDeck', () => {
       deck.forEach((entry, i) => {
         const tier = PARTY_TIERS.find((t) => t.id === entry.tier)!
         expect(entry.pool, `deck ${n} round ${i + 1}`).toBeGreaterThanOrEqual(tier.id === 'expert' ? 6 : 16)
-        const pairRelief = tier.pairMinPool !== undefined && entry.category.some((p) => p.kind === 'pair')
+        const pairRelief = tier.pairMinPool !== undefined && smallPairing(entry.category)
         expect(entry.pool, `deck ${n} round ${i + 1}`).toBeGreaterThanOrEqual(
           pairRelief ? Math.max(16, Math.min(tier.minPool, tier.pairMinPool!)) : requiredPool(tier, 8),
         )
