@@ -2,7 +2,7 @@
  * Pure helpers used by fetchPokemonData.ts. Kept free of network code so
  * they can be unit-tested.
  */
-import type { EvolutionStage, FormCategory } from '../../src/types/pokemon.ts'
+import type { BaseStats, EvolutionMethod, EvolutionStage, FormCategory, Rarity } from '../../src/types/pokemon.ts'
 
 export interface NamedRef {
   name: string
@@ -30,6 +30,8 @@ export interface ApiPokemon {
   abilities: { slot: number; is_hidden: boolean; ability: NamedRef }[]
   species: NamedRef
   forms: NamedRef[]
+  /** Every move the entry can learn in any game (level-up, TM, tutor, egg). Can be empty for new forms. */
+  moves?: { move: NamedRef }[]
 }
 
 export interface ApiPokemonForm {
@@ -42,9 +44,17 @@ export interface ApiPokemonForm {
   form_names: ApiName[]
 }
 
+/** How a parent evolves into this node (one entry per way, e.g. a stone in one game and a trade in another). */
+export interface ApiEvolutionDetail {
+  trigger: NamedRef
+  item: NamedRef | null
+  min_happiness: number | null
+}
+
 export interface ApiEvolutionNode {
   species: NamedRef
   evolves_to: ApiEvolutionNode[]
+  evolution_details?: ApiEvolutionDetail[]
 }
 
 const REGIONAL_TAGS = ['alola', 'galar', 'hisui', 'paldea']
@@ -206,4 +216,106 @@ export function idFromUrl(url: string): number {
   const m = url.match(/\/(\d+)\/?$/)
   if (!m) throw new Error(`No id in URL: ${url}`)
   return Number(m[1])
+}
+
+const STAT_KEYS: Record<string, keyof BaseStats> = {
+  hp: 'hp',
+  attack: 'attack',
+  defense: 'defense',
+  'special-attack': 'spAttack',
+  'special-defense': 'spDefense',
+  speed: 'speed',
+}
+
+/** The six base stats by name. Throws if PokéAPI leaves one out, so the dataset never holds a partial stat line. */
+export function baseStats(p: ApiPokemon): BaseStats {
+  const out: Partial<BaseStats> = {}
+  for (const s of p.stats) if (STAT_KEYS[s.stat.name]) out[STAT_KEYS[s.stat.name]] = s.base_stat
+  for (const key of Object.values(STAT_KEYS)) if (out[key] === undefined) throw new Error(`${p.name} has no ${key} stat`)
+  return out as BaseStats
+}
+
+/** Base stat total: the six base stats added up. */
+export const baseStatTotal = (p: ApiPokemon): number => p.stats.reduce((sum, s) => sum + s.base_stat, 0)
+
+/** Minimal shape of the flag part of /pokemon-species/{id}. */
+export interface ApiSpeciesFlags {
+  is_baby: boolean
+  is_legendary: boolean
+  is_mythical: boolean
+  /** Eighths female, or -1 for genderless. */
+  gender_rate: number
+}
+
+/** The species' rarity class from PokéAPI's flags. */
+export function rarityOf(species: ApiSpeciesFlags): Rarity {
+  if (species.is_mythical) return 'mythical'
+  if (species.is_legendary) return 'legendary'
+  if (species.is_baby) return 'baby'
+  return 'normal'
+}
+
+const STONES = new Set([
+  'fire-stone',
+  'water-stone',
+  'thunder-stone',
+  'leaf-stone',
+  'moon-stone',
+  'sun-stone',
+  'shiny-stone',
+  'dusk-stone',
+  'dawn-stone',
+  'ice-stone',
+])
+
+const findNode = (node: ApiEvolutionNode, speciesName: string): ApiEvolutionNode | null => {
+  if (node.species.name === speciesName) return node
+  for (const next of node.evolves_to) {
+    const found = findNode(next, speciesName)
+    if (found) return found
+  }
+  return null
+}
+
+/**
+ * How a species evolves further: "stone" (any evolution stone), "trade" (any trade, with or without an item) and
+ * "happiness" (a friendship threshold, also with a time of day), from the details on each of its evolutions. Empty
+ * when the species evolves only in other ways (level, move, ...) or not at all. Applies to the species, so a
+ * regional form shares its species' methods.
+ */
+export function evolutionMethods(chain: ApiEvolutionNode, speciesName: string): EvolutionMethod[] {
+  const node = findNode(chain, speciesName)
+  if (!node) throw new Error(`${speciesName} not found in its evolution chain`)
+  const out = new Set<EvolutionMethod>()
+  for (const next of node.evolves_to) {
+    for (const d of next.evolution_details ?? []) {
+      if (d.trigger.name === 'use-item' && d.item && STONES.has(d.item.name)) out.add('stone')
+      if (d.trigger.name === 'trade') out.add('trade')
+      if (d.min_happiness !== null && d.min_happiness !== undefined) out.add('happiness')
+    }
+  }
+  return (['stone', 'trade', 'happiness'] as const).filter((m) => out.has(m))
+}
+
+/** Whether the species is in no evolution family at all (Tauros, most legendaries). */
+export const isSingleStage = (chain: ApiEvolutionNode): boolean => chain.evolves_to.length === 0
+
+/** Iconic moves we record (PokéAPI slugs), shown as "Can learn Surf". Party only checks these, so the data stays small. */
+export const FAMOUS_MOVES = [
+  'surf',
+  'fly',
+  'cut',
+  'flash',
+  'earthquake',
+  'thunderbolt',
+  'ice-beam',
+  'flamethrower',
+  'psychic',
+  'solar-beam',
+] as const
+
+/** Display names of the famous moves an entry can learn, in FAMOUS_MOVES order ("Solar Beam"). */
+export function famousMoves(p: ApiPokemon): string[] {
+  const learned = new Set((p.moves ?? []).map((m) => m.move.name))
+  return FAMOUS_MOVES.filter((m) => learned.has(m)).map(titleCase)
 }

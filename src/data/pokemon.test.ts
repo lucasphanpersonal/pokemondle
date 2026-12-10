@@ -56,8 +56,40 @@ describe('pokemon.json', () => {
     const abilities = (name: string) => data.find((p) => p.name === name)?.abilities
     expect(abilities('Charizard')).toEqual(['Blaze', 'Solar Power'])
     expect(abilities('Greninja')).toEqual(['Torrent', 'Protean'])
-    expect(abilities('Mega Stretchy Tatsugiri')).toEqual(['Commander', 'Storm Drain'])
+    expect(abilities('Mega Stretchy Tatsugiri')).toEqual(['Special Order'])
     expect(abilities('Mega Charizard X')).toEqual(['Tough Claws'])
+  })
+  it('has base stats, rarity and the Party fields', () => {
+    const by = (name: string) => data.find((p) => p.name === name)!
+    for (const p of data) {
+      const { hp, attack, defense, spAttack, spDefense, speed } = p.stats
+      expect(hp + attack + defense + spAttack + spDefense + speed, `${p.name} total`).toBe(p.baseStatTotal)
+      expect(p.speciesName.length, `${p.name} species name`).toBeGreaterThan(0)
+    }
+    expect(by('Bulbasaur').baseStatTotal).toBe(318)
+    expect(by('Mega Venusaur').baseStatTotal).toBe(625)
+    expect(by('Alolan Vulpix').speciesName).toBe('Vulpix')
+    expect(by('Mega Charizard X').speciesName).toBe('Charizard')
+    expect(by("Farfetch'd").speciesName).toBe("Farfetch'd")
+    expect(by('Mewtwo').rarity).toBe('legendary')
+    expect(by('Mega Mewtwo X').rarity).toBe('legendary')
+    expect(by('Mew').rarity).toBe('mythical')
+    expect(by('Pichu').rarity).toBe('baby')
+    expect(by('Pikachu').rarity).toBe('normal')
+    expect(by('Magnemite').genderless).toBe(true)
+    expect(by('Pikachu').genderless).toBe(false)
+    expect(by('Pikachu').evolvesBy).toEqual(['stone'])
+    expect(by('Eevee').evolvesBy).toEqual(['stone', 'happiness'])
+    expect(by('Haunter').evolvesBy).toEqual(['trade'])
+    expect(by('Golbat').evolvesBy).toEqual(['happiness'])
+    expect(by('Raichu').evolvesBy).toEqual([])
+    for (const p of data) if (p.formCategory === 'mega' || p.formCategory === 'gmax') expect(p.evolvesBy, p.name).toEqual([])
+    expect(by('Gigantamax Pikachu').famousMoves).toEqual(by('Pikachu').famousMoves)
+    expect(by('Tauros').singleStage).toBe(true)
+    expect(by('Raichu').singleStage).toBe(false)
+    expect(by('Lapras').famousMoves).toContain('Surf')
+    expect(by('Charizard').famousMoves).toContain('Fly')
+    expect(by('Magikarp').famousMoves).toEqual([])
   })
   it('numbers stages by position in the line, babies included', () => {
     const stage = (name: string) => data.find((p) => p.name === name)?.evolutionStage

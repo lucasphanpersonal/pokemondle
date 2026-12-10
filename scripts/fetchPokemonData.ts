@@ -23,8 +23,15 @@ import {
   type ApiName,
   type ApiPokemon,
   type ApiPokemonForm,
+  type ApiSpeciesFlags,
   type NamedRef,
   abilitySlugs,
+  baseStatTotal,
+  baseStats,
+  evolutionMethods,
+  famousMoves,
+  isSingleStage,
+  rarityOf,
   eggGroupNames,
   categorize,
   displayName,
@@ -150,7 +157,7 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, i: number
   return results
 }
 
-interface ApiSpecies {
+interface ApiSpecies extends ApiSpeciesFlags {
   name: string
   names: ApiName[]
   color: NamedRef
@@ -214,6 +221,11 @@ async function main() {
       }),
     )
 
+    // New forms can have no move data on PokéAPI yet either; use the base species' moves then.
+    const moves = famousMoves((p.moves ?? []).length > 0 ? p : base)
+    const formCategory = categorize(p, form, base)
+    const cantEvolve = formCategory === 'mega' || formCategory === 'gmax'
+
     const [type1, type2] = sortedTypes(p)
     const speciesName = englishName(species.names) ?? species.name
 
@@ -230,7 +242,15 @@ async function main() {
       abilities,
       eggGroups: eggGroupNames(species),
       evolutionStage: chain ? evolutionStage(chain.chain, species.name) : 1,
-      formCategory: categorize(p, form, base),
+      formCategory,
+      speciesName: speciesName.replaceAll('\u2019', "'"),
+      stats: baseStats(p),
+      baseStatTotal: baseStatTotal(p),
+      rarity: rarityOf(species),
+      genderless: species.gender_rate === -1,
+      evolvesBy: chain && !cantEvolve ? evolutionMethods(chain.chain, species.name) : [],
+      singleStage: chain ? isSingleStage(chain.chain) : true,
+      famousMoves: moves,
     }
     return entry
   })

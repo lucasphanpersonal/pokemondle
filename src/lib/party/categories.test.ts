@@ -45,6 +45,14 @@ const mk = (id: number, dexNumber: number, over: Partial<Pokemon>): Pokemon => (
   abilities: ['Run Away'],
   eggGroups: ['Field'],
   formCategory: 'base',
+  speciesName: 'Test',
+  stats: { hp: 50, attack: 50, defense: 50, spAttack: 50, spDefense: 50, speed: 50 },
+  baseStatTotal: 300,
+  rarity: 'normal',
+  genderless: false,
+  evolvesBy: [],
+  singleStage: false,
+  famousMoves: [],
   ...over,
 })
 const tiny: Pokemon[] = [

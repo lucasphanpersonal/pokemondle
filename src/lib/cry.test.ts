@@ -17,6 +17,14 @@ const base: Pokemon = {
   abilities: ['Overgrow'],
   eggGroups: ['Monster', 'Plant'],
   formCategory: 'base',
+  speciesName: 'Test',
+  stats: { hp: 50, attack: 50, defense: 50, spAttack: 50, spDefense: 50, speed: 50 },
+  baseStatTotal: 300,
+  rarity: 'normal',
+  genderless: false,
+  evolvesBy: [],
+  singleStage: false,
+  famousMoves: [],
 }
 
 describe('cry urls', () => {
