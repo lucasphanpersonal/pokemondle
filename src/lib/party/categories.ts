@@ -21,7 +21,7 @@ import {
 import type { Pokemon } from '../../types/pokemon.ts'
 import { hashString, mulberry32 } from '../rng.ts'
 import { ATTACK_TYPES, effectiveness } from './typeChart.ts'
-import type { AnswerCheck, Category, DeckEntry, EvoValue, FormValue, NameValue, Part, PartKind, RarityValue, RegionValue, SizeValue } from './types.ts'
+import type { AnswerCheck, Category, DeckEntry, EvoValue, FormValue, GroupValue, NameValue, Part, PartKind, RarityValue, RegionValue, SizeValue } from './types.ts'
 
 /** Order parts are shown in: typing first, so the sentence reads "a Fire type, Stage 2". */
 const KIND_ORDER: readonly PartKind[] = [
@@ -36,6 +36,7 @@ const KIND_ORDER: readonly PartKind[] = [
   'color',
   'form',
   'region',
+  'group',
   'rarity',
   'gender',
   'eggGroup',
@@ -77,6 +78,17 @@ const RARITY_LABEL: Record<RarityValue, string> = {
   baby: 'Baby',
   pseudo: 'Pseudo-legendary line',
 }
+const GROUPS: readonly GroupValue[] = ['starter', 'fossil', 'ultraBeast', 'paradox', 'eeveelution']
+const GROUP_LABEL: Record<GroupValue, string> = {
+  starter: 'Starter line',
+  fossil: 'Fossil',
+  ultraBeast: 'Ultra Beast',
+  paradox: 'Paradox',
+  eeveelution: 'Eeveelution',
+}
+/** Small hand-made lists count as more columns, so they are dealt in the tiers whose pools fit them. */
+const GROUP_COLUMNS: Partial<Record<GroupValue, number>> = { ultraBeast: 2, eeveelution: 3 }
+
 const EVOS: readonly EvoValue[] = ['stone', 'trade', 'happiness', 'none']
 const EVO_LABEL: Record<EvoValue, string> = {
   stone: 'Evolves with a stone',
@@ -116,7 +128,12 @@ const firstLetter = (p: Pokemon): string => nameLetters(p).charAt(0).toUpperCase
 /** Columns a part counts as: a two-type pair checks both type columns, and 4× weak is about as hard as a pair. */
 const kindColumns = (kind: PartKind): number => (kind === 'pair' || kind === 'weak4' ? 2 : 1)
 /** Baby is a small pool (about 20), so like a pair it counts as two columns and is dealt in Medium and Hard. */
-const partColumns = (part: Part): number => (part.kind === 'rarity' && part.value === 'baby' ? 2 : kindColumns(part.kind))
+/** Ultra Beasts (11) count as two and Eeveelutions (8) as three, so they are dealt alone in Hard and Expert. */
+function partColumns(part: Part): number {
+  if (part.kind === 'rarity' && part.value === 'baby') return 2
+  if (part.kind === 'group') return GROUP_COLUMNS[part.value] ?? 1
+  return kindColumns(part.kind)
+}
 
 export const categoryColumns = (category: Category): number => category.reduce((n, p) => n + partColumns(p), 0)
 
@@ -168,6 +185,8 @@ export function partFits(part: Part, p: Pokemon): boolean {
       return part.value === 'none' ? p.singleStage : p.evolvesBy.includes(part.value)
     case 'gender':
       return p.genderless
+    case 'group':
+      return PARTY_CONFIG.groupDex[part.value].includes(p.dexNumber)
   }
 }
 
@@ -242,6 +261,8 @@ export function partLabel(part: Part): string {
       return EVO_LABEL[part.value]
     case 'gender':
       return 'Genderless'
+    case 'group':
+      return GROUP_LABEL[part.value]
   }
 }
 
@@ -267,6 +288,8 @@ function tailPhrase(part: Part): string | null {
       return NAME_PHRASE[part.value]
     case 'rarity':
       return part.value === 'pseudo' ? 'from a pseudo-legendary line' : null
+    case 'group':
+      return part.value === 'starter' ? 'from a starter line' : null
     case 'move':
       return `able to learn ${part.value}`
     case 'evo':
@@ -351,6 +374,10 @@ function failReason(part: Part, p: Pokemon): string {
       return `${name} doesn't ${EVO_LABEL[part.value].replace(/^Evolves/, 'evolve')}`
     case 'gender':
       return `${name} isn't genderless`
+    case 'group':
+      return part.value === 'starter'
+        ? `${name} isn't from a starter line`
+        : `${name} isn't ${article(GROUP_LABEL[part.value])} ${GROUP_LABEL[part.value]}`
   }
 }
 
@@ -520,6 +547,7 @@ function buildCatalog(dataset: readonly Pokemon[]): Part[] {
     ...asc(lists.move).map((value): Part => ({ kind: 'move', value })),
     ...EVOS.map((value): Part => ({ kind: 'evo', value })),
     { kind: 'gender', value: 'none' },
+    ...GROUPS.map((value): Part => ({ kind: 'group', value })),
   ]
   // Drop parts nobody fits, and parts too rare to be a fair category (the index is registered already).
   const minPool: Partial<Record<PartKind, number>> = {
@@ -630,6 +658,10 @@ export function dealDeck(
   return deck
 }
 
+/** Whether dropping some part of a multi-part category would leave the same answers. */
+const hasIdlePart = (category: Category, pool: number, dataset: readonly Pokemon[]): boolean =>
+  category.length > 1 && category.some((part) => poolOf(category.filter((q) => q !== part), dataset) === pool)
+
 function dealOne(
   tier: TierConfig,
   players: number,
@@ -655,7 +687,10 @@ function dealOne(
       const min = level === levels[0] && tier.pairMinPool !== undefined && category.some((p) => p.kind === 'pair')
         ? Math.max(floor, Math.min(tier.minPool, tier.pairMinPool))
         : level.min
-      if (pool >= min && pool <= level.max) return { category, pool }
+      if (pool < min || pool > level.max) continue
+      // A part that rules nothing out ("Paradox, Gen 9": every Paradox Pokémon is Gen 9) only pads the card.
+      if (level !== levels[levels.length - 1] && hasIdlePart(category, pool, dataset)) continue
+      return { category, pool }
     }
   }
   return null
