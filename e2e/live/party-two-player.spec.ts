@@ -201,11 +201,16 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
   await Promise.all(
     [host.page, guest.page].map((p) => expect(p.getByTestId('party-countdown')).toBeVisible({ timeout: 5_000 })),
   )
-  // The starter's box stays locked while it counts.
+  // The starter's box stays locked while it counts, and the category is a secret on both screens until Go.
   await expect(pageOf(started.turn_player_id).getByLabel('Guess a Pokémon')).toBeDisabled()
+  for (const p of [host.page, guest.page]) {
+    await expect(p.getByTestId('party-category-veiled')).toBeVisible()
+    await expect(p.getByTestId('party-prompt')).toContainText('Get ready!')
+  }
   await Promise.all(
     [host.page, guest.page].map((p) => expect(p.getByTestId('party-countdown')).toHaveCount(0, { timeout: 10_000 })),
   )
+  for (const p of [host.page, guest.page]) await expect(p.getByTestId('party-category-veiled')).toHaveCount(0)
 
   // ---- Round 1: a wrong answer costs time only; meanwhile the second player (the guest, when the host starts) queues
   // two answers during the first player's turn: one that doesn't fit, then a good one. The first player answers, and

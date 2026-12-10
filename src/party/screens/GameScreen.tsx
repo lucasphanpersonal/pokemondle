@@ -126,7 +126,7 @@ function useLeadInLocked(startsAt: number | null | undefined, round: number): bo
 
 /**
  * "3, 2, 1, Go!" over the category card before a round's first turn (the server's starts_at, in this browser's clock). It
- * covers the card's place (the category stays in the turn box's sentence below, so it can be read all along).
+ * covers the card's place. The category itself is kept secret until Go (the card and the turn box are veiled).
  * It draws nothing while a round-end moment is still playing (`hidden`) or before the count; Go! stays a moment after the
  * timer starts and never blocks input. Reduced motion: the same text, with no pop. Its own 50 ms clock, so only it redraws.
  */
@@ -198,7 +198,6 @@ function TurnEvents({ turn, deadlineAt, seconds, onTimeUp }: { turn: string; dea
 
 export function GameScreen({ view, onAnswer, onMiss, onLeave, onTimeUp, busy, error, headingRef }: GameScreenProps) {
   const [reduceMotion] = useState(prefersReducedMotion)
-  const turn = turnText(view)
   const turnKey = turnKeyOf(view)
 
   // The end of a round: the server's event, joined to an early burst when this screen's countdown got there first.
@@ -232,6 +231,9 @@ export function GameScreen({ view, onAnswer, onMiss, onLeave, onTimeUp, busy, er
   const expired = useExpired(turnKey, view.deadlineAt)
   // Until Go the box is locked and the timer is a still icon; the timer and its ticks start at starts_at.
   const locked = useLeadInLocked(view.startsAt, view.round)
+  // Until Go the category is a secret for everyone (the round's first player would get a head start): the card and the
+  // turn box only say who goes first.
+  const turn = turnText(view, locked)
   const timerAt = locked ? null : view.deadlineAt
   // Leaving mid-game can't be undone, so a player still in asks first (one stray tap on a phone shouldn't end their game).
   const [askLeave, setAskLeave] = useState(false)
@@ -408,6 +410,7 @@ export function GameScreen({ view, onAnswer, onMiss, onLeave, onTimeUp, busy, er
               left={view.left}
               turnTime={view.turnTime}
               chainLetter={view.chainLetter ?? null}
+              veiled={locked}
               headingRef={headingRef}
             />
           </div>

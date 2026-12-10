@@ -121,25 +121,38 @@ export interface TurnText {
 /**
  * The turn's words: "Your turn! Name a Fire type, Stage 2!", or "Misty's turn: a Fire type, Stage 2." and "Misty is
  * thinking…". When only the player on turn is left they still have to answer to win: "Last one in! Name a Fire type,
- * Stage 2 to win!" / "Misty needs a Fire type, Stage 2 to win."
+ * Stage 2 to win!" / "Misty needs a Fire type, Stage 2 to win." `veiled` (the 3-2-1 lead-in before a round's first
+ * turn): the category stays secret until Go, so the words only say who goes first.
  */
-export function turnText(view: Pick<GameView, 'players' | 'turnPlayerId' | 'meId' | 'category' | 'chainLetter' | 'solo'>): TurnText {
+export function turnText(
+  view: Pick<GameView, 'players' | 'turnPlayerId' | 'meId' | 'category' | 'chainLetter' | 'solo'>,
+  veiled = false,
+): TurnText {
   const sentence = categorySentence(view.category, view.chainLetter ?? null)
   const turn = view.players.find((p) => p.id === view.turnPlayerId)
   const me = view.players.find((p) => p.id === view.meId)
   // A solo game: every turn is the player's, with nobody to beat (watchers see whose run it is).
   if (view.solo && turn) {
+    if (veiled) return turn.id === view.meId ? { mine: true, prompt: 'Get ready…', waiting: '' } : { mine: false, prompt: `${me ? '' : "You're watching. "}Get ready! ${turn.nickname}'s solo run goes on…`, waiting: 'Get ready…' }
     return turn.id === view.meId
       ? { mine: true, prompt: `Name ${sentence}!`, waiting: '' }
       : { mine: false, prompt: `${me ? '' : "You're watching. "}${turn.nickname}'s solo run: ${sentence}.`, waiting: `${turn.nickname} is thinking…` }
   }
   // The last player standing still has to answer to win.
   const lastOne = !!turn && !turn.out && view.players.filter((p) => !p.out).length === 1
+  const watching = !me ? "You're watching this game. " : me.out ? "You're out, so you're watching. " : ''
   if (turn && turn.id === view.meId) {
+    if (veiled) return { mine: true, prompt: lastOne ? 'Last one in! Get ready to answer to win…' : 'Get ready! You go first…', waiting: '' }
     return { mine: true, prompt: lastOne ? `Last one in! Name ${sentence} to win!` : `Your turn! Name ${sentence}!`, waiting: '' }
   }
-  const watching = !me ? "You're watching this game. " : me.out ? "You're out, so you're watching. " : ''
-  if (!turn) return { mine: false, prompt: `${watching}Next up: ${sentence}.`, waiting: 'Get ready…' }
+  if (!turn) return { mine: false, prompt: veiled ? `${watching}Get ready…` : `${watching}Next up: ${sentence}.`, waiting: 'Get ready…' }
+  if (veiled) {
+    return {
+      mine: false,
+      prompt: lastOne ? `${watching}Get ready! ${turn.nickname} must answer to win…` : `${watching}Get ready! ${turn.nickname} goes first…`,
+      waiting: 'Get ready…',
+    }
+  }
   if (lastOne) return { mine: false, prompt: `${watching}${turn.nickname} needs ${sentence} to win.`, waiting: `${turn.nickname} is thinking…` }
   return { mine: false, prompt: `${watching}${turn.nickname}'s turn: ${sentence}.`, waiting: `${turn.nickname} is thinking…` }
 }
