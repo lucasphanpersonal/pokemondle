@@ -50,8 +50,12 @@ const MATCHUP_WORDS = { weak: 'Weak to', weak4: '4× weak to', immune: 'Immune t
  * One part of the category as its chip(s). A monotype is "MONOTYPE" + the type; a pair is both types; a matchup is its
  * words + the type ("Weak to" ICE).
  */
-function PartChip({ part, chainLetter = null }: { part: Part; chainLetter?: string | null }) {
-  const label = part.kind === 'chain' ? (chainLetter ? `Chain: starts with ${chainLetter}` : 'Chain: any letter') : partLabel(part)
+/** A chain's chip: the letter to use, "any letter", or just "Chain" where no turn is being played (the game over screen). */
+const chainChip = (chainLetter: string | null | undefined): string =>
+  chainLetter === undefined ? 'Chain' : chainLetter ? `Chain: starts with ${chainLetter}` : 'Chain: any letter'
+
+function PartChip({ part, chainLetter }: { part: Part; chainLetter?: string | null }) {
+  const label = part.kind === 'chain' ? chainChip(chainLetter) : partLabel(part)
   let body
   switch (part.kind) {
     case 'type':
@@ -145,7 +149,7 @@ export function CategoryCard({ category, tier, round, left, turnTime, chainLette
 export function CategoryChips({
   category,
   label = 'Category',
-  chainLetter = null,
+  chainLetter,
 }: {
   category: Category
   label?: string
