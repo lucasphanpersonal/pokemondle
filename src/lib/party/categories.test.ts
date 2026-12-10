@@ -100,6 +100,13 @@ describe('partFits (one test per part)', () => {
     ['weak: resisted', { kind: 'weak', value: 'Grass' }, charizard, false],
     ['weak4', { kind: 'weak4', value: 'Rock' }, charizard, true],
     ['weak4: only 2×', { kind: 'weak4', value: 'Water' }, charizard, false],
+    ['resist: ½×', { kind: 'resist', value: 'Fire' }, charizard, true],
+    ['resist: ¼× counts too', { kind: 'resist', value: 'Grass' }, charizard, true],
+    ['resist: neutral', { kind: 'resist', value: 'Normal' }, charizard, false],
+    ['resist: weak', { kind: 'resist', value: 'Water' }, charizard, false],
+    ['resist: immune is not a resist', { kind: 'resist', value: 'Ground' }, charizard, false],
+    ['resist4', { kind: 'resist4', value: 'Grass' }, charizard, true],
+    ['resist4: only ½×', { kind: 'resist4', value: 'Fire' }, charizard, false],
     ['immune', { kind: 'immune', value: 'Ground' }, charizard, true],
     ['immune: types only, so Levitate does not count', { kind: 'immune', value: 'Ground' }, byName('Bronzong'), false],
     ['immune: Ghost to Normal', { kind: 'immune', value: 'Normal' }, byName('Gengar'), true],
@@ -151,6 +158,14 @@ describe('partFits (one test per part)', () => {
     ['Paradox: Koraidon is left out', { kind: 'group', value: 'paradox' }, byName('Koraidon'), false],
     ['Eeveelution', { kind: 'group', value: 'eeveelution' }, byName('Sylveon'), true],
     ['Eeveelution: not Eevee itself', { kind: 'group', value: 'eeveelution' }, byName('Eevee'), false],
+    ['split evolution: Eevee is in its line', { kind: 'group', value: 'splitEvo' }, byName('Eevee'), true],
+    ['split evolution: every stage', { kind: 'group', value: 'splitEvo' }, byName('Gardevoir'), true],
+    ['split evolution: Oddish', { kind: 'group', value: 'splitEvo' }, byName('Oddish'), true],
+    ['split evolution: region branch (Galarian Meowth)', { kind: 'group', value: 'splitEvo' }, byName('Perrserker'), true],
+    ['split evolution: a straight line is not one', { kind: 'group', value: 'splitEvo' }, charizard, false],
+    ['multiple Megas: base species', { kind: 'group', value: 'multiMega' }, charizard, true],
+    ['multiple Megas: the Mega too', { kind: 'group', value: 'multiMega' }, byName('Mega Absol Z'), true],
+    ['multiple Megas: one Mega is not enough', { kind: 'group', value: 'multiMega' }, byName('Venusaur'), false],
   ]
   for (const [name, part, pokemon, expected] of cases) {
     it(name, () => expect(partFits(part, pokemon)).toBe(expected))
@@ -270,6 +285,10 @@ describe('checkAnswer and its reasons', () => {
       [{ kind: 'group', value: 'fossil' }, "Charmander isn't a Fossil"],
       [{ kind: 'group', value: 'ultraBeast' }, "Charmander isn't an Ultra Beast"],
       [{ kind: 'group', value: 'eeveelution' }, "Charmander isn't an Eeveelution"],
+      [{ kind: 'group', value: 'splitEvo' }, "Charmander isn't from a split evolution line"],
+      [{ kind: 'group', value: 'multiMega' }, "Charmander doesn't have multiple Megas"],
+      [{ kind: 'resist', value: 'Water' }, "Charmander doesn't resist Water"],
+      [{ kind: 'resist4', value: 'Grass' }, "Charmander isn't 4× resistant to Grass"],
     ]
     expect(reasonFor([{ kind: 'group', value: 'starter' }], 'Pikachu')).toBe("Pikachu isn't from a starter line")
     for (const [part, text] of reasons) expect(reasonFor([part], 'Charmander')).toBe(text)
@@ -308,6 +327,10 @@ describe('labels', () => {
     expect(categorySentence([{ kind: 'weak', value: 'Ice' }])).toBe('a Pokémon weak to Ice')
     expect(categorySentence([{ kind: 'weak4', value: 'Ice' }])).toBe('a Pokémon 4× weak to Ice')
     expect(categorySentence([{ kind: 'immune', value: 'Ground' }])).toBe('a Pokémon immune to Ground')
+    expect(categorySentence([{ kind: 'resist', value: 'Fire' }])).toBe('a Pokémon resistant to Fire')
+    expect(categorySentence([{ kind: 'resist4', value: 'Grass' }])).toBe('a Pokémon 4× resistant to Grass')
+    expect(categorySentence([{ kind: 'group', value: 'splitEvo' }, { kind: 'gen', value: 2 }])).toBe('a Gen 2 Pokémon from a split evolution line')
+    expect(categorySentence([{ kind: 'group', value: 'multiMega' }])).toBe('a Pokémon with multiple Megas')
     expect(categorySentence([{ kind: 'region', value: 'Alolan' }])).toBe('an Alolan form Pokémon')
     expect(categorySentence([{ kind: 'letter', value: 'S' }])).toBe('a Pokémon starting with S')
     expect(categorySentence([{ kind: 'name', value: 'long' }])).toBe('a Pokémon with a name of 10+ letters')
@@ -341,6 +364,10 @@ describe('labels', () => {
     expect(categoryParts([{ kind: 'form', value: 'gmax' }])).toEqual(['G-Max'])
     expect(categoryParts([{ kind: 'eggGroup', value: 'Water 1' }])).toEqual(['Water 1 egg group'])
     expect(categoryParts([{ kind: 'weak4', value: 'Ice' }])).toEqual(['4× weak to Ice'])
+    expect(categoryParts([{ kind: 'resist', value: 'Fire' }])).toEqual(['Resists Fire'])
+    expect(categoryParts([{ kind: 'resist4', value: 'Grass' }])).toEqual(['4× resists Grass'])
+    expect(categoryParts([{ kind: 'group', value: 'splitEvo' }])).toEqual(['Split evolution line'])
+    expect(categoryParts([{ kind: 'group', value: 'multiMega' }])).toEqual(['Multiple Megas'])
     expect(categoryParts([{ kind: 'region', value: 'Hisuian' }])).toEqual(['Hisuian form'])
     expect(categoryParts([{ kind: 'name', value: 'spaced' }])).toEqual(['Space or hyphen in name'])
     expect(categoryParts([{ kind: 'rarity', value: 'pseudo' }, { kind: 'type', value: 'Dragon' }])).toEqual(['Dragon type', 'Pseudo-legendary line'])
@@ -352,6 +379,10 @@ describe('labels', () => {
     expect(categoryColumns([{ kind: 'rarity', value: 'legendary' }])).toBe(1)
     expect(categoryColumns([{ kind: 'group', value: 'ultraBeast' }])).toBe(2)
     expect(categoryColumns([{ kind: 'group', value: 'eeveelution' }])).toBe(3)
+    expect(categoryColumns([{ kind: 'group', value: 'multiMega' }])).toBe(2)
+    expect(categoryColumns([{ kind: 'group', value: 'splitEvo' }])).toBe(1)
+    expect(categoryColumns([{ kind: 'resist', value: 'Fire' }])).toBe(1)
+    expect(categoryColumns([{ kind: 'resist4', value: 'Fire' }])).toBe(2)
     expect(categoryParts([{ kind: 'group', value: 'starter' }])).toEqual(['Starter line'])
   })
 })
@@ -549,4 +580,29 @@ describe('dealDeck', () => {
       })
     }
   }, 60_000) // 1,000 deals: slow on shared CI runners, so not on the 5 s default
+})
+
+describe('hand-made lists match the dataset', () => {
+  it('Multiple Megas lists exactly the species with two different Megas', () => {
+    const megas = new Map<number, string[]>()
+    for (const p of dex) if (p.formCategory === 'mega') megas.set(p.dexNumber, [...(megas.get(p.dexNumber) ?? []), p.name])
+    // Meowstic (male/female), Magearna (colour) and Tatsugiri (three patterns) have one Mega each, in several variants.
+    const oneMegaInVariants = new Set(['Mega Meowstic', 'Mega Magearna', 'Mega Original Magearna', 'Mega Curly Tatsugiri', 'Mega Droopy Tatsugiri', 'Mega Stretchy Tatsugiri'])
+    const expected = [...megas.entries()]
+      .filter(([, names]) => names.filter((n) => ![...oneMegaInVariants].some((v) => n.startsWith(v))).length > 1)
+      .map(([id]) => id)
+      .sort((a, b) => a - b)
+    expect([...PARTY_CONFIG.groupDex.multiMega]).toEqual(expected)
+  })
+  it('every dex number in a hand-made list exists in the dataset', () => {
+    const all = new Set(dex.map((p) => p.dexNumber))
+    for (const [group, list] of Object.entries(PARTY_CONFIG.groupDex)) {
+      for (const id of list) expect(all.has(id), `${group} ${id}`).toBe(true)
+    }
+  })
+  it('split evolution lines are in the Easy-sized range and have no duplicates', () => {
+    const list = PARTY_CONFIG.groupDex.splitEvo
+    expect(new Set(list).size).toBe(list.length)
+    expect(poolOf([{ kind: 'group', value: 'splitEvo' }], dex)).toBeGreaterThanOrEqual(60)
+  })
 })

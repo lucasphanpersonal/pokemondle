@@ -19,11 +19,12 @@
  *   &parts=3              the category: 1 (Fire type, default), 2 (Fire, Stage 2), 3 (Water, Gen 1, Stage 1),
  *                         words (Blue, Over 100 kg, Levitate), pair (Bug and Flying, Gen 4), pure (Monotype Fire),
  *                         weak (4× weak to Ice, Stage 3), immune (Immune to Ground, Gen 4),
+ *                         resist (4× resists Grass, Gen 3),
  *                         names (Starts with S, Space or hyphen in name, Galarian form) or
  *                         long (Weak to Fighting, Yellow, 10+ letter name),
  *                         rarity (Dragon type, Pseudo-legendary line, Can learn Flamethrower),
  *                         legend (Legendary, Genderless, Can learn Thunderbolt), evo (Normal type, Evolves by happiness),
- *                         group (Starter line, Gen 4, Name ends in E) or eevee (Eeveelution)
+ *                         group (Starter line, Gen 4, Name ends in E) eevee (Eeveelution) or split (Split evolution line, Gen 2)
  *   &out=1                the player after the one whose turn it is is out (0 lives)
  *   &out=all              everyone but the player on turn is out: the last one standing must still answer to win
  *   &answers=4            answers already said this round (default 2)
@@ -118,6 +119,8 @@ const CATEGORIES: Record<string, Category> = {
   evo: [{ kind: 'evo', value: 'happiness' }, { kind: 'type', value: 'Normal' }],
   group: [{ kind: 'group', value: 'starter' }, { kind: 'gen', value: 4 }, { kind: 'name', value: 'endsE' }],
   eevee: [{ kind: 'group', value: 'eeveelution' }],
+  resist: [{ kind: 'resist4', value: 'Grass' }, { kind: 'gen', value: 3 }],
+  split: [{ kind: 'group', value: 'splitEvo' }, { kind: 'gen', value: 2 }],
 }
 
 /** The categories later rounds deal, by tier (round 1 uses &parts). */

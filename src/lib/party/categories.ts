@@ -31,6 +31,8 @@ const KIND_ORDER: readonly PartKind[] = [
   'weak4',
   'weak',
   'immune',
+  'resist4',
+  'resist',
   'stage',
   'gen',
   'color',
@@ -78,16 +80,18 @@ const RARITY_LABEL: Record<RarityValue, string> = {
   baby: 'Baby',
   pseudo: 'Pseudo-legendary line',
 }
-const GROUPS: readonly GroupValue[] = ['starter', 'fossil', 'ultraBeast', 'paradox', 'eeveelution']
+const GROUPS: readonly GroupValue[] = ['starter', 'fossil', 'ultraBeast', 'paradox', 'eeveelution', 'splitEvo', 'multiMega']
 const GROUP_LABEL: Record<GroupValue, string> = {
   starter: 'Starter line',
   fossil: 'Fossil',
   ultraBeast: 'Ultra Beast',
   paradox: 'Paradox',
   eeveelution: 'Eeveelution',
+  splitEvo: 'Split evolution line',
+  multiMega: 'Multiple Megas',
 }
 /** Small hand-made lists count as more columns, so they are dealt in the tiers whose pools fit them. */
-const GROUP_COLUMNS: Partial<Record<GroupValue, number>> = { ultraBeast: 2, eeveelution: 3 }
+const GROUP_COLUMNS: Partial<Record<GroupValue, number>> = { ultraBeast: 2, eeveelution: 3, multiMega: 2 }
 
 const EVOS: readonly EvoValue[] = ['stone', 'trade', 'happiness', 'none']
 const EVO_LABEL: Record<EvoValue, string> = {
@@ -125,11 +129,11 @@ function nameFits(value: NameValue, p: Pokemon): boolean {
 /** First letter of the species name, upper case ("V" for Alolan Vulpix). */
 const firstLetter = (p: Pokemon): string => nameLetters(p).charAt(0).toUpperCase()
 
-/** Columns a part counts as: a two-type pair checks both type columns, and 4× weak is about as hard as a pair. */
-const kindColumns = (kind: PartKind): number => (kind === 'pair' || kind === 'weak4' ? 2 : 1)
+/** Columns a part counts as: a two-type pair checks both type columns, and 4× weak or 4× resists is about as hard as a pair. */
+const kindColumns = (kind: PartKind): number => (kind === 'pair' || kind === 'weak4' || kind === 'resist4' ? 2 : 1)
 /**
  * Small pools count as more columns, so they are dealt in the tiers whose pools fit them: Baby (about 20) and Ultra
- * Beasts (11) count as two, like a pair; Eeveelutions (8) as three, so they are dealt alone in Expert.
+ * Beasts (11) and the Multiple Megas species (18) count as two, like a pair; Eeveelutions (8) as three, so they are dealt alone in Expert.
  */
 function partColumns(part: Part): number {
   if (part.kind === 'rarity' && part.value === 'baby') return 2
@@ -173,6 +177,12 @@ export function partFits(part: Part, p: Pokemon): boolean {
       return effectiveness(part.value, p.type1, p.type2) === 4
     case 'immune':
       return effectiveness(part.value, p.type1, p.type2) === 0
+    case 'resist': {
+      const e = effectiveness(part.value, p.type1, p.type2)
+      return e > 0 && e <= 0.5
+    }
+    case 'resist4':
+      return effectiveness(part.value, p.type1, p.type2) === 0.25
     case 'region':
       return p.formCategory === 'regional' && p.name.startsWith(`${part.value} `)
     case 'letter':
@@ -249,6 +259,10 @@ export function partLabel(part: Part): string {
       return `4× weak to ${part.value}`
     case 'immune':
       return `Immune to ${part.value}`
+    case 'resist':
+      return `Resists ${part.value}`
+    case 'resist4':
+      return `4× resists ${part.value}`
     case 'region':
       return `${part.value} form`
     case 'letter':
@@ -284,6 +298,10 @@ function tailPhrase(part: Part): string | null {
       return `4× weak to ${part.value}`
     case 'immune':
       return `immune to ${part.value}`
+    case 'resist':
+      return `resistant to ${part.value}`
+    case 'resist4':
+      return `4× resistant to ${part.value}`
     case 'letter':
       return `starting with ${part.value}`
     case 'name':
@@ -291,7 +309,10 @@ function tailPhrase(part: Part): string | null {
     case 'rarity':
       return part.value === 'pseudo' ? 'from a pseudo-legendary line' : null
     case 'group':
-      return part.value === 'starter' ? 'from a starter line' : null
+      if (part.value === 'starter') return 'from a starter line'
+      if (part.value === 'splitEvo') return 'from a split evolution line'
+      if (part.value === 'multiMega') return 'with multiple Megas'
+      return null
     case 'move':
       return `able to learn ${part.value}`
     case 'evo':
@@ -359,6 +380,10 @@ function failReason(part: Part, p: Pokemon): string {
     case 'weak4':
     case 'immune':
       return `${name} isn't ${partLabel(part).replace(/^Weak|^Immune/, (w) => w.toLowerCase())}`
+    case 'resist':
+      return `${name} doesn't resist ${part.value}`
+    case 'resist4':
+      return `${name} isn't 4× resistant to ${part.value}`
     case 'region':
       return `${name} isn't ${article(part.value)} ${part.value} form`
     case 'letter':
@@ -377,9 +402,10 @@ function failReason(part: Part, p: Pokemon): string {
     case 'gender':
       return `${name} isn't genderless`
     case 'group':
-      return part.value === 'starter'
-        ? `${name} isn't from a starter line`
-        : `${name} isn't ${article(GROUP_LABEL[part.value])} ${GROUP_LABEL[part.value]}`
+      if (part.value === 'starter') return `${name} isn't from a starter line`
+      if (part.value === 'splitEvo') return `${name} isn't from a split evolution line`
+      if (part.value === 'multiMega') return `${name} doesn't have multiple Megas`
+      return `${name} isn't ${article(GROUP_LABEL[part.value])} ${GROUP_LABEL[part.value]}`
   }
 }
 
@@ -542,6 +568,8 @@ function buildCatalog(dataset: readonly Pokemon[]): Part[] {
     ...ATTACK_TYPES.map((value): Part => ({ kind: 'weak4', value })),
     // Ghost types are the only ones immune to both Normal and Fighting, so Fighting would just repeat Normal.
     ...ATTACK_TYPES.filter((t) => t !== 'Fighting').map((value): Part => ({ kind: 'immune', value })),
+    ...ATTACK_TYPES.map((value): Part => ({ kind: 'resist', value })),
+    ...ATTACK_TYPES.map((value): Part => ({ kind: 'resist4', value })),
     ...REGIONS.map((value): Part => ({ kind: 'region', value })),
     ...asc(lists.letter).map((value): Part => ({ kind: 'letter', value })),
     ...NAME_SHAPES.map((value): Part => ({ kind: 'name', value })),
@@ -556,6 +584,7 @@ function buildCatalog(dataset: readonly Pokemon[]): Part[] {
     ability: PARTY_CONFIG.abilityMinPool,
     letter: PARTY_CONFIG.letterMinPool,
     weak4: PARTY_CONFIG.weak4MinPool,
+    resist4: PARTY_CONFIG.resist4MinPool,
   }
   return parts.filter((part) => poolOf([part], dataset) >= Math.max(1, minPool[part.kind] ?? 0))
 }
@@ -586,7 +615,7 @@ function pickWeighted(kinds: readonly PartKind[], weights: Readonly<Record<strin
 }
 
 /** Kinds that check the types (matchups follow from the types), so only one of them is allowed in a category. */
-const TYPING_KINDS: ReadonlySet<PartKind> = new Set(['type', 'pure', 'pair', 'weak', 'weak4', 'immune'])
+const TYPING_KINDS: ReadonlySet<PartKind> = new Set(['type', 'pure', 'pair', 'weak', 'weak4', 'immune', 'resist', 'resist4'])
 
 /**
  * Parts that may not be combined: the typing parts all check the types, so only one is allowed; a region is a kind of
