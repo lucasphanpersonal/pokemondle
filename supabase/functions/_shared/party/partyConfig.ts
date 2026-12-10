@@ -38,7 +38,7 @@ export interface TierConfig {
 
 export const PARTY_TIERS: readonly TierConfig[] = [
   { id: 'easy', name: 'Easy', fromRound: 1, columns: [1], minPool: 60, maxPool: Infinity, kindWeights: { ability: 0, weak: 0.7, immune: 0.6, name: 0.7, move: 0.5, gender: 0.5, evo: 0.7, chain: 1 } },
-  { id: 'medium', name: 'Medium', fromRound: 4, columns: [1, 2], minPool: 20, maxPool: 60, kindWeights: { pair: 28, chain: 0.8, ability: 0.15, weak4: 0.5, letter: 0.6, name: 0.6, move: 0.5, gender: 0.5 }, pairMinPool: 10 },
+  { id: 'medium', name: 'Medium', fromRound: 4, columns: [1, 2], minPool: 20, maxPool: 60, kindWeights: { pair: 32, chain: 0.8, ability: 0.15, weak4: 0.5, letter: 0.6, name: 0.6, move: 0.5, gender: 0.5 }, pairMinPool: 10 },
   { id: 'hard', name: 'Hard', fromRound: 7, columns: [2], minPool: 10, maxPool: 25, kindWeights: { pair: 13, chain: 1, weak4: 0.6, name: 0.7, immune: 0.7, move: 0.5, gender: 0.5 } },
   { id: 'expert', name: 'Expert', fromRound: 11, columns: [3], minPool: 6, maxPool: 15, kindWeights: { pair: 3, chain: 0.5, weak: 0.6, weak4: 0.5, name: 0.6, move: 0.4, gender: 0.4 } },
 ]

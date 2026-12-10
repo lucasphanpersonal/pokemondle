@@ -590,6 +590,10 @@ describe('dealDeck', () => {
     }
   })
 
+  it("never deals a chain as a game's first round (its first answer could be any Pokémon)", () => {
+    for (let n = 0; n < 500; n++) expect(isChain(dealDeck(`first-${n}`, 2, dex, { size: 1 })[0].category)).toBe(false)
+  })
+
   it('sometimes deals a form with a type in Medium ("Mega, Dragon type"), never in one-column Easy', () => {
     let formType = 0
     for (let n = 0; n < 200; n++) {

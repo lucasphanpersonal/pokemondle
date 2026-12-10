@@ -710,7 +710,8 @@ export function dealDeck(
   let previous = new Set<string>()
   for (let i = 0; i < size; i++) {
     const tier = tierForRound(startTier.fromRound + i)
-    const deal = dealOne(tier, players, dataset, byKind, seen, previous, rng)
+    // The game's first round is never a chain: a bare "Chain" lets the very first answer be any Pokémon at all.
+    const deal = dealOne(tier, players, dataset, byKind, seen, previous, rng, i === 0)
     if (!deal) throw new Error(`Could not deal a ${tier.id} category for ${players} players`)
     seen.add(categoryKey(deal.category))
     previous = new Set(deal.category.map(partKey))
@@ -749,6 +750,7 @@ function dealOne(
   seen: ReadonlySet<string>,
   previous: ReadonlySet<string>,
   rng: () => number,
+  noChain = false,
 ): { category: Category; pool: number } | null {
   const floor = poolFloorFor(tier, players)
   // Strictest first; each level loosens one rule.
@@ -760,7 +762,7 @@ function dealOne(
   for (const level of levels) {
     for (let attempt = 0; attempt < PARTY_CONFIG.dealAttempts; attempt++) {
       const category = withFormType(drawCategory(byKind, pick(tier.columns, rng), rng, tier.kindWeights), tier, byKind, rng)
-      if (!category || seen.has(categoryKey(category))) continue
+      if (!category || seen.has(categoryKey(category)) || (noChain && isChain(category))) continue
       if (!level.backToBack && category.some((p) => previous.has(partKey(p)))) continue
       const pool = poolOf(category, dataset)
       // A chain lets only about one answer in chainPoolDivisor through on a turn, so it is judged on that share.
