@@ -18,10 +18,10 @@
  *   &turn=them            whose turn it is first: me (default) or them (the player after you)
  *   &parts=3              the category: 1 (Fire type, default), 2 (Fire, Stage 2), 3 (Water, Gen 1, Stage 1),
  *                         words (Blue, Over 100 kg, Levitate), pair (Bug and Flying, Gen 4), pure (Monotype Fire),
- *                         weak (4× weak to Ice, Stage 3), immune (Immune to Ground, Gen 4),
- *                         resist (4× resists Grass, Gen 3),
+ *                         weak (Weak to Ice (4× only), Stage 3), immune (Immune to Ground, Gen 4),
+ *                         resist (Resists Grass (¼× only), Gen 3), resistMega (Mega, Resists Poison (½× or ¼×, not immune)),
  *                         names (Starts with S, Space or hyphen in name, Galarian form) or
- *                         long (Weak to Fighting, Yellow, 10+ letter name),
+ *                         long (Weak to Fighting (2× or 4×), Yellow, 10+ letter name),
  *                         rarity (Dragon type, Pseudo-legendary line, Can learn Flamethrower),
  *                         legend (Legendary, Genderless, Can learn Thunderbolt), evo (Normal type, Evolves by happiness),
  *                         group (Starter line, Gen 4, Name ends in E), eevee (Eeveelution), split (Split evolution line, Gen 2) or
@@ -125,6 +125,7 @@ const CATEGORIES: Record<string, Category> = {
   group: [{ kind: 'group', value: 'starter' }, { kind: 'gen', value: 4 }, { kind: 'name', value: 'endsE' }],
   eevee: [{ kind: 'group', value: 'eeveelution' }],
   resist: [{ kind: 'resist4', value: 'Grass' }, { kind: 'gen', value: 3 }],
+  resistMega: [{ kind: 'form', value: 'mega' }, { kind: 'resist', value: 'Poison' }],
   split: [{ kind: 'group', value: 'splitEvo' }, { kind: 'gen', value: 2 }],
   chain: [{ kind: 'type', value: 'Water' }, { kind: 'chain', value: 'last' }],
 }

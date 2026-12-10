@@ -259,15 +259,15 @@ export function partLabel(part: Part): string {
     case 'size':
       return capitalise(SIZE_LABEL[part.value])
     case 'weak':
-      return `Weak to ${part.value}`
+      return `Weak to ${part.value} (2× or 4×)`
     case 'weak4':
-      return `4× weak to ${part.value}`
+      return `Weak to ${part.value} (4× only)`
     case 'immune':
       return `Immune to ${part.value}`
     case 'resist':
-      return `Resists ${part.value}`
+      return `Resists ${part.value} (½× or ¼×, not immune)`
     case 'resist4':
-      return `4× resists ${part.value}`
+      return `Resists ${part.value} (¼× only)`
     case 'region':
       return `${part.value} form`
     case 'letter':
@@ -300,15 +300,15 @@ function tailPhrase(part: Part): string | null {
     case 'ability':
       return `with ${part.value}`
     case 'weak':
-      return `weak to ${part.value}`
+      return `weak to ${part.value} (2× or 4×)`
     case 'weak4':
-      return `4× weak to ${part.value}`
+      return `weak to ${part.value} (4× only)`
     case 'immune':
       return `immune to ${part.value}`
     case 'resist':
-      return `resistant to ${part.value}`
+      return `resistant to ${part.value} (½× or ¼×, not immune)`
     case 'resist4':
-      return `4× resistant to ${part.value}`
+      return `resistant to ${part.value} (¼× only)`
     case 'letter':
       return `starting with ${part.value}`
     case 'name':
@@ -388,13 +388,18 @@ function failReason(part: Part, p: Pokemon): string {
     case 'size':
       return `${name} isn't ${SIZE_LABEL[part.value]}`
     case 'weak':
+      return `${name} isn't weak to ${part.value}`
     case 'weak4':
+      return `${name} isn't 4× weak to ${part.value}`
     case 'immune':
-      return `${name} isn't ${partLabel(part).replace(/^Weak|^Immune/, (w) => w.toLowerCase())}`
+      return `${name} isn't immune to ${part.value}`
     case 'resist':
-      return `${name} doesn't resist ${part.value}`
+      // An immune Pokémon takes no damage at all, which isn't a resistance here (Immune to is its own part).
+      return effectiveness(part.value, p.type1, p.type2) === 0
+        ? `${name} is immune to ${part.value}, not resistant`
+        : `${name} doesn't resist ${part.value}`
     case 'resist4':
-      return `${name} isn't 4× resistant to ${part.value}`
+      return `${name} doesn't take ¼× from ${part.value}`
     case 'region':
       return `${name} isn't ${article(part.value)} ${part.value} form`
     case 'letter':
