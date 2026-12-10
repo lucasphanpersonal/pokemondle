@@ -89,7 +89,8 @@ function nameFits(value: NameValue, p: Pokemon): boolean {
 const firstLetter = (p: Pokemon): string => nameLetters(p).charAt(0).toUpperCase()
 
 /** Columns a part counts as: a two-type pair checks both type columns, and 4× weak is about as hard as a pair. */
-const partColumns = (part: Part): number => (part.kind === 'pair' || part.kind === 'weak4' ? 2 : 1)
+const kindColumns = (kind: PartKind): number => (kind === 'pair' || kind === 'weak4' ? 2 : 1)
+const partColumns = (part: Part): number => kindColumns(part.kind)
 
 export const categoryColumns = (category: Category): number => category.reduce((n, p) => n + partColumns(p), 0)
 
@@ -517,7 +518,7 @@ export function drawCategory(
   let used = 0
   let guard = 0
   while (used < columns) {
-    const kinds = [...byKind.keys()].filter((k) => used + (k === 'pair' ? 2 : 1) <= columns && (weights[k] ?? 1) > 0)
+    const kinds = [...byKind.keys()].filter((k) => used + kindColumns(k) <= columns && (weights[k] ?? 1) > 0)
     if (!kinds.length) return null
     const part = pick(byKind.get(pickWeighted(kinds, weights, rng))!, rng)
     if (parts.some((q) => partFamily(q) === partFamily(part))) {

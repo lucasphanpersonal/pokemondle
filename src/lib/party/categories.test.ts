@@ -430,6 +430,15 @@ describe('dealDeck', () => {
       }
     }
   })
+  it('always deals the tier\'s column count, with 4× weak counting as two columns', () => {
+    for (const players of [2, 8]) {
+      for (let i = 0; i < 150; i++) {
+        for (const { category, tier } of dealDeck(`cols-${players}-${i}`, players, dex, { size: 14 })) {
+          expect(PARTY_TIERS.find((t) => t.id === tier)!.columns).toContain(categoryColumns(category))
+        }
+      }
+    }
+  }, 60_000)
   it('never puts two parts of a typing in one category', () => {
     for (let i = 0; i < 50; i++) {
       for (const { category } of dealDeck(`typing-${i}`, 2, dex)) {
