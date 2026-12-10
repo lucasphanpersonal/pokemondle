@@ -17,6 +17,8 @@ export type PartKind =
   | 'weak' // takes 2× or 4× damage from a type
   | 'weak4' // takes 4× damage from a type
   | 'immune' // takes no damage from a type
+  | 'resist' // takes ½× or ¼× damage from a type
+  | 'resist4' // takes ¼× damage from a type
   | 'region' // Alolan, Galarian or Hisuian form
   | 'letter' // species name starts with a letter
   | 'name' // species name shape
@@ -24,7 +26,7 @@ export type PartKind =
   | 'move' // can learn one of a few famous moves
   | 'evo' // how it evolves further (stone, trade, happiness), or it has no evolution family
   | 'gender' // genderless
-  | 'group' // a hand-made list: starter lines, fossils, Ultra Beasts, Paradox Pokémon, Eeveelutions
+  | 'group' // a hand-made list: starter lines, fossils, Ultra Beasts, Paradox Pokémon, Eeveelutions, split evolution lines, species with several Megas
   | 'chain' // each answer starts with the last letter of the answer before it (the letter changes every answer)
 
 export type FormValue = 'mega' | 'regional' | 'gmax'
@@ -33,7 +35,7 @@ export type RegionValue = 'Alolan' | 'Galarian' | 'Hisuian'
 /** long: 10+ letters; double: the same letter twice in a row; spaced: a space or hyphen; endsE: ends in E. */
 export type NameValue = 'long' | 'double' | 'spaced' | 'endsE'
 export type RarityValue = 'legendary' | 'mythical' | 'baby' | 'pseudo'
-export type GroupValue = 'starter' | 'fossil' | 'ultraBeast' | 'paradox' | 'eeveelution'
+export type GroupValue = 'starter' | 'fossil' | 'ultraBeast' | 'paradox' | 'eeveelution' | 'splitEvo' | 'multiMega'
 /** stone, trade, happiness: evolves further that way; none: its species has no evolution family. */
 export type EvoValue = 'stone' | 'trade' | 'happiness' | 'none'
 
@@ -52,6 +54,8 @@ export type Part =
   | { kind: 'weak'; value: string }
   | { kind: 'weak4'; value: string }
   | { kind: 'immune'; value: string }
+  | { kind: 'resist'; value: string }
+  | { kind: 'resist4'; value: string }
   | { kind: 'region'; value: RegionValue }
   | { kind: 'letter'; value: string }
   | { kind: 'name'; value: NameValue }

@@ -44,6 +44,10 @@ export function PartyHelpModal({ onClose }: PartyHelpModalProps) {
               a weakness: <strong>Weak to Ice</strong> (2× or 4×), <strong>4× weak to Ice</strong> or{' '}
               <strong>Immune to Ground</strong>. Only types count, so an ability like Levitate doesn't make a Pokémon immune.
             </li>
+            <li>
+              a resistance: <strong>Resists Fire</strong> (½× or ¼×, but not immune) or <strong>4× resists Fire</strong> (¼×,
+              like a Grass and Bug type against Grass)
+            </li>
             <li>Gen, colour, evolution stage, egg group, ability or size</li>
             <li>a form: Mega, Regional, G-Max, or a region&apos;s forms (Alolan, Galarian, Hisuian)</li>
             <li>
@@ -58,7 +62,9 @@ export function PartyHelpModal({ onClose }: PartyHelpModalProps) {
             </li>
             <li>
               a group: <strong>Starter line</strong> (every stage of the 27 starters), <strong>Fossil</strong>,{' '}
-              <strong>Ultra Beast</strong>, <strong>Paradox</strong> or <strong>Eeveelution</strong> (not Eevee itself)
+              <strong>Ultra Beast</strong>, <strong>Paradox</strong>, <strong>Eeveelution</strong> (not Eevee itself), a{' '}
+              <strong>Split evolution line</strong> (every stage of a line that branches, like Oddish, Eevee or Ralts) or{' '}
+              <strong>Multiple Megas</strong> (Charizard, Mewtwo, Raichu, Absol, Garchomp and Lucario, with their Megas)
             </li>
             <li>
               a <strong>Chain</strong>: each answer starts with the last letter of the answer before (Pikachu, then

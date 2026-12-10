@@ -44,7 +44,7 @@ function WordChip({ text, swatch }: { text: string; swatch?: string }) {
 }
 
 /** The words before the type on a matchup chip ("Weak to" + the ICE label). */
-const MATCHUP_WORDS = { weak: 'Weak to', weak4: '4× weak to', immune: 'Immune to' } as const
+const MATCHUP_WORDS = { weak: 'Weak to', weak4: '4× weak to', immune: 'Immune to', resist: 'Resists', resist4: '4× resists' } as const
 
 /**
  * One part of the category as its chip(s). A monotype is "MONOTYPE" + the type; a pair is both types; a matchup is its
@@ -86,6 +86,8 @@ function PartChip({ part, chainLetter }: { part: Part; chainLetter?: string | nu
     case 'weak':
     case 'weak4':
     case 'immune':
+    case 'resist':
+    case 'resist4':
       body = (
         <>
           <WordChip text={MATCHUP_WORDS[part.kind]} />
