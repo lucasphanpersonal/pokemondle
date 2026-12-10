@@ -24,7 +24,7 @@
  *                         long (Weak to Fighting, Yellow, 10+ letter name),
  *                         rarity (Dragon type, Pseudo-legendary line, Can learn Flamethrower),
  *                         legend (Legendary, Genderless, Can learn Thunderbolt), evo (Normal type, Evolves by happiness),
- *                         group (Starter line, Gen 4, Name ends in E) eevee (Eeveelution) or split (Split evolution line, Gen 2)
+ *                         group (Starter line, Gen 4, Name ends in E), eevee (Eeveelution) or split (Split evolution line, Gen 2)
  *   &out=1                the player after the one whose turn it is is out (0 lives)
  *   &out=all              everyone but the player on turn is out: the last one standing must still answer to win
  *   &answers=4            answers already said this round (default 2)
