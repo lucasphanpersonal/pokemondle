@@ -1,6 +1,7 @@
 import type { Pokemon } from '../types/pokemon'
 import { dailyPick, hashString } from './daily'
 import { isAllGens, parseGens, poolForGens, sameGens } from './gens'
+import { HINTS, hintAfter, isHintId, type HintId } from './hints'
 
 export type GameMode = 'daily' | 'endless'
 /**
@@ -23,8 +24,10 @@ export interface SavedGame {
   key: string
   targetId: number
   guessIds: number[]
-  /** The player took the Gen hint (offered after HINT_AFTER_GUESSES guesses). Absent = no hint. */
+  /** The player took at least one hint (see lib/hints.ts). Absent = no hint. */
   hinted?: true
+  /** The hints taken, in the order taken. Absent with `hinted` = a save from before there were several: the Gen hint. */
+  hints?: HintId[]
   /** The player gave up and the answer was revealed (a loss). Absent = still open or won. */
   gaveUp?: true
   /** Endless only: the Gens the answer was drawn from, sorted. Absent = all nine. */
@@ -103,20 +106,29 @@ export function giveUp(game: SavedGame): SavedGame {
   return canGiveUp(game) ? { ...game, gaveUp: true } : game
 }
 
-/**
- * The Gen hint (the answer's generation) is offered once a game has this many guesses
- * and is still open. Taking it is optional and is recorded on the game.
- */
-export const HINT_AFTER_GUESSES = 5
-
-/** True if the Gen hint can be taken now: the game is open, has enough guesses, and hasn't used it yet. */
-export function canTakeHint(game: SavedGame): boolean {
-  return gameStatus(game) === 'playing' && game.guessIds.length >= HINT_AFTER_GUESSES && !game.hinted
+/** The hints a game has taken, in order. A save from when the Gen hint was the only one says just `hinted`. */
+export function hintsTaken(game: Pick<SavedGame, 'hinted' | 'hints'>): readonly HintId[] {
+  return game.hints ?? (game.hinted ? ['gen'] : [])
 }
 
-/** Marks the Gen hint as taken. Returns the same game if it can't be taken. */
-export function takeHint(game: SavedGame): SavedGame {
-  return canTakeHint(game) ? { ...game, hinted: true } : game
+/** The hints a game offers: all of them, but the Gen hint is pointless when the answer can only come from one Gen. */
+export function hintsFor(game: Pick<SavedGame, 'gens'>): readonly HintId[] {
+  return HINTS.filter((h) => h.id !== 'gen' || game.gens?.length !== 1).map((h) => h.id)
+}
+
+/** True if `id` can be taken now: the game offers it, is open, has enough guesses, and hasn't used it yet. */
+export function canTakeHint(game: SavedGame, id: HintId): boolean {
+  return (
+    hintsFor(game).includes(id) &&
+    gameStatus(game) === 'playing' &&
+    game.guessIds.length >= hintAfter(id) &&
+    !hintsTaken(game).includes(id)
+  )
+}
+
+/** Marks a hint as taken. Returns the same game if it can't be taken. */
+export function takeHint(game: SavedGame, id: HintId): SavedGame {
+  return canTakeHint(game, id) ? { ...game, hinted: true, hints: [...hintsTaken(game), id] } : game
 }
 
 export type GuessResult = 'ok' | 'duplicate' | 'game-over'
@@ -144,8 +156,10 @@ export interface AppliedGuess {
   guessNumber: number
   /** Status of that game after the guess. */
   status: GameStatus
-  /** True if that game has used the Gen hint. */
+  /** True if that game has used a hint. */
   hinted: boolean
+  /** The hints that game has taken, in order. */
+  hints: readonly HintId[]
 }
 
 /**
@@ -173,6 +187,7 @@ export function applyGuessToGames(
       guessNumber: game.guessIds.length,
       status: gameStatus(game),
       hinted: game.hinted === true,
+      hints: hintsTaken(game),
     },
   }
 }
@@ -194,6 +209,12 @@ export function isValidSave(game: unknown, byId: Map<number, Pokemon>): game is 
     // Nothing may be recorded after the winning guess.
     (winAt === -1 || winAt === ids.length - 1) &&
     (g.hinted === undefined || g.hinted === true) &&
+    // Hints taken: known, each once, and only on a game marked as hinted.
+    (g.hints === undefined ||
+      (Array.isArray(g.hints) &&
+        g.hints.every(isHintId) &&
+        new Set(g.hints).size === g.hints.length &&
+        (g.hints.length === 0 || g.hinted === true))) &&
     // Only a game with guesses and no win can have been given up.
     (g.gaveUp === undefined || (g.gaveUp === true && winAt === -1 && ids.length > 0)) &&
     // Only an Endless game records its Gens, and its answer must come from them.
@@ -216,6 +237,7 @@ export interface StoredGame {
   mode: GameMode
   key: string
   hinted?: true
+  hints?: HintId[]
   gaveUp?: true
   gens?: number[]
   /** Scrambled answer id. */

@@ -248,28 +248,34 @@ test('giving up the Daily asks first, ends the game and is listed in History', a
   await expect(page.getByRole('dialog').getByRole('button', { name: 'History' })).toBeVisible()
 })
 
-test('Gen hint: offered after 5 guesses, optional, and shown for the rest of the game', async ({ page }) => {
+test('hints: each offered once when it unlocks, optional, and shown for the rest of the game', async ({ page }) => {
   // Reduced motion: the hint text appears at once, so one Enter closes it.
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   // There is no Gen column any more.
   await guess(page, await nonAnswer(page, 'daily', ['Pidgey', 'Zubat']))
   await expect(page.getByRole('columnheader', { name: 'Gen' })).toHaveCount(0)
-  for (const pair of [['Rattata', 'Spearow'], ['Caterpie', 'Weedle'], ['Ekans', 'Sandshrew'], ['Oddish', 'Paras']]) {
-    await expect(page.getByRole('alertdialog', { name: 'Gen hint' })).toHaveCount(0)
+  const prompt = page.getByRole('alertdialog')
+  const pairs = [['Rattata', 'Spearow'], ['Caterpie', 'Weedle'], ['Ekans', 'Sandshrew'], ['Oddish', 'Paras']]
+  for (const [i, pair] of pairs.entries()) {
+    await expect(prompt).toHaveCount(0)
     await guess(page, await nonAnswer(page, 'daily', pair))
+    // After the third guess the Rarity hint pops up; No thanks leaves it in the HINT side tab for later.
+    if (i === 1) {
+      await expect(page.getByRole('alertdialog', { name: 'Rarity hint' })).toBeVisible({ timeout: 15_000 })
+      await prompt.getByRole('button', { name: 'No thanks' }).click()
+    }
   }
   await expect.poll(async () => (await savedGame(page, 'daily'))?.guessIds).toHaveLength(5)
 
-  // After the fifth guess the offer pops up; No thanks leaves it in the HINT side tab for later.
-  const prompt = page.getByRole('alertdialog', { name: 'Gen hint' })
-  await expect(prompt).toBeVisible({ timeout: 15_000 })
+  // After the fifth guess the Gen hint pops up.
+  await expect(page.getByRole('alertdialog', { name: 'Gen hint' })).toBeVisible({ timeout: 15_000 })
   await prompt.getByRole('button', { name: 'No thanks' }).click()
   await expect(prompt).toHaveCount(0)
-  const hintTab = page.getByRole('button', { name: /^Gen hint/ })
+  const hintTab = page.getByRole('button', { name: /^Hints/ })
   await expect(hintTab).toBeVisible()
 
-  // It isn't offered again after a reload.
+  // Neither is offered again after a reload.
   await page.reload()
   await expect(guessBox(page)).toBeEnabled()
   await expect(prompt).toHaveCount(0)
@@ -277,16 +283,22 @@ test('Gen hint: offered after 5 guesses, optional, and shown for the rest of the
   const target = (await savedGame(page, 'daily'))!.targetId
   const gen = (pokedex as { id: number; generation: number }[]).find((p) => p.id === target)!.generation
   await hintTab.click()
-  const panel = page.getByRole('region', { name: 'Gen hint' })
-  const show = panel.getByRole('button', { name: 'Show hint' })
+  const panel = page.getByRole('region', { name: 'Hints' })
+  // The later hints are still locked.
+  await expect(panel).toContainText('Unlocks after 8 guesses')
+  await expect(panel).toContainText('Unlocks after 12 guesses')
+  const show = panel.getByRole('button', { name: 'Show the Gen hint' })
   // Show hint ignores taps for half a second after it appears.
   await expect(show).toHaveAttribute('aria-disabled', 'true')
   await expect(show).not.toHaveAttribute('aria-disabled')
   await show.click()
   await expect(panel).toContainText(`from Gen ${gen}`)
-  await expect(page.getByRole('button', { name: `Gen hint: the answer is from Gen ${gen}` })).toBeVisible()
+  await expect(page.getByRole('button', { name: `Hints: the answer is from Gen ${gen}` })).toBeVisible()
   await expect(show).toHaveCount(0)
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pokemondle:daily') ?? '{}').hinted)).toBe(true)
+  await expect(panel.getByRole('button', { name: 'Show the Rarity hint' })).toBeVisible()
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('pokemondle:daily') ?? '{}'))
+  expect(saved.hinted).toBe(true)
+  expect(saved.hints).toEqual(['gen'])
 })
 
 test('Enter guesses the exact name typed, not a longer name that starts with it', async ({ page }) => {

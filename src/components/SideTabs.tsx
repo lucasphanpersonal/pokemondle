@@ -20,7 +20,7 @@ export interface SideTab {
 
 /**
  * The side tabs: narrow tabs stacked on the screen's right edge (every screen size, vertically centred) that each slide
- * out a panel to their left: the Type tracker and the Gen hint. They live off to the side so they never crowd the game.
+ * out a panel to their left: the Type tracker and the hints. They live off to the side so they never crowd the game.
  * One panel is open at a time. The tabs stay put while a panel is open; the open one is pressed in (design rule 2), and
  * tapping it again, the panel's close button or Esc puts the panel away. A panel isn't a dialog: the page stays usable,
  * so a player can keep guessing with it open. On every screen it slides over the board, which keeps its own layout
@@ -29,7 +29,7 @@ export interface SideTab {
 export function SideTabs({ tabs }: { tabs: readonly SideTab[] }) {
   const [openId, setOpenId] = useState<string | null>(null)
   const open = tabs.find((t) => t.id === openId) ?? null
-  // A tab can go away while its panel is open (the Gen hint in a single-Gen Endless game): forget it, so it can't
+  // A tab can go away while its panel is open (none does today, but a caller may drop one): forget it, so it can't
   // pop back open on its own later.
   if (openId && !open) setOpenId(null)
   const tabRefs = useRef(new Map<string, HTMLButtonElement>())

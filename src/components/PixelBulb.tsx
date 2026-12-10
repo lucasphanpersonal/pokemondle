@@ -1,5 +1,5 @@
 /**
- * Small pixel-art light bulb: the Gen hint mark (History, the result screen, the hint badge).
+ * Small pixel-art light bulb: the hint mark (History, the result screen, the hint badge).
  * Drawn as SVG because the pixel font has no bulb glyph and an emoji would break the pixel look.
  */
 export function PixelBulb({ className = '' }: { className?: string }) {

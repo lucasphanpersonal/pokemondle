@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { HINT_NAMES, type HintId } from '../lib/hints'
 import type { GuessFeedback } from '../lib/compare'
 import type { GameMode } from '../lib/game'
 import { iconSources } from '../lib/pokedex'
@@ -20,8 +21,8 @@ interface ResultModalProps {
   /** Current and best Daily streaks on this device. */
   streak: number
   bestStreak: number
-  /** The Gen hint was taken in this game. */
-  hinted: boolean
+  /** The hints taken in this game, in order. */
+  hintsTaken: readonly HintId[]
   /** The player gave up (Daily or Endless): the answer is revealed instead of caught. */
   gaveUp?: boolean
   /** The rare (1 in 20) shiny catch: the shiny sprite, sparkles and a "Shiny!" badge. Wins only. */
@@ -60,7 +61,7 @@ const SPARKLES = [
 ]
 
 /** End-of-game screen: the answer's artwork, guess count, streak, History, daily stats, and New Pokémon (Endless) or Play Endless (Daily). */
-export function ResultModal({ mode, target, feedback, puzzleDate, streak, bestStreak, hinted, gaveUp, shiny = false, onClose, onHistory, onNewGame, onPlayEndless }: ResultModalProps) {
+export function ResultModal({ mode, target, feedback, puzzleDate, streak, bestStreak, hintsTaken, gaveUp, shiny = false, onClose, onHistory, onNewGame, onPlayEndless }: ResultModalProps) {
   const guessText = `${feedback.length} ${feedback.length === 1 ? 'guess' : 'guesses'}`
   const isShiny = shiny && !gaveUp
   // Sprite, then artwork, then the base species' (see iconSources); a shiny tries its shiny pair first.
@@ -101,10 +102,10 @@ export function ResultModal({ mode, target, feedback, puzzleDate, streak, bestSt
             You caught {isShiny && 'a shiny '}<strong>{target.name}</strong> in {guessText}!
           </p>
         )}
-        {hinted && (
+        {hintsTaken.length > 0 && (
           <p className="inline-flex items-center gap-1.5 border-2 border-ds-frame bg-ds-paper px-2 py-1 tx-9">
             <PixelBulb />
-            Used the Gen hint
+            {hintsTaken.length === 1 ? `Used the ${HINT_NAMES[hintsTaken[0]]} hint` : `Used ${hintsTaken.length} hints`}
           </p>
         )}
 

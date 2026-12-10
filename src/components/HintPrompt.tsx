@@ -4,12 +4,15 @@ import { playSound } from '../lib/sound'
 import { PixelBulb } from './PixelBulb'
 
 interface HintPromptProps {
-  /** The answer's Gen, revealed if the player says yes. */
-  gen: number
-  guesses: number
-  /** The player chose to see the Gen. */
+  /** The dialog's accessible name ("Gen hint"). */
+  label: string
+  /** The question: what the hint would tell. */
+  offer: string
+  /** The hint itself, typed out if the player says yes. */
+  reveal: string
+  /** The player chose to see the hint. */
   onTake: () => void
-  /** The prompt is done with (declined, or the revealed Gen has been read). */
+  /** The prompt is done with (declined, or the revealed hint has been read). */
   onClose: () => void
 }
 
@@ -26,18 +29,16 @@ const prefersReducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
 
 /**
- * The one-time Gen hint offer, drawn as an in-game text box centred on screen over a dimmed
+ * The one-time offer of a hint (lib/hints.ts), made when it unlocks, drawn as an in-game text box centred on screen over a dimmed
  * background. The question types out letter by letter (a tap, Enter or Space finishes it), then a
  * Show hint / No thanks choice appears (No thanks on the right, focused). Show hint types out the
- * answer's Gen; advancing then closes the box. Escape or a tap on the dimmed background is "No thanks"
- * (or closes, once the Gen is shown). Input is ignored for HINT_GUARD_MS after opening and after the
+ * hint; advancing then closes the box. Escape or a tap on the dimmed background is "No thanks"
+ * (or closes, once the hint is shown). Input is ignored for HINT_GUARD_MS after opening and after the
  * choices appear.
  */
-export function HintPrompt({ gen, guesses, onTake, onClose }: HintPromptProps) {
+export function HintPrompt({ label, offer, reveal, onTake, onClose }: HintPromptProps) {
   const [revealed, setRevealed] = useState(false)
-  const text = revealed
-    ? `This Pokémon is from Gen\u00A0${gen}! It stays on the GEN tab at the side for the rest of this game.`
-    : `${guesses} guesses and still searching? Here's a hint, if you want it: I can tell you which Gen this Pokémon is from.`
+  const text = revealed ? reveal : offer
   const textId = useId()
   const boxRef = useRef<HTMLDivElement>(null)
   const noRef = useRef<HTMLButtonElement>(null)
@@ -141,7 +142,7 @@ export function HintPrompt({ gen, guesses, onTake, onClose }: HintPromptProps) {
         ref={boxRef}
         role="alertdialog"
         aria-modal="true"
-        aria-label="Gen hint"
+        aria-label={label}
         aria-describedby={textId}
         tabIndex={-1}
         className={`ds-box pop-in relative w-full max-w-md px-5 pt-5 outline-none sm:px-6 sm:pt-6 ${choices ? 'cursor-default pb-5 sm:pb-6' : 'pb-8'}`}

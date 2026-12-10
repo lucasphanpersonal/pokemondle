@@ -13,7 +13,7 @@ export interface HistoryEntry {
   targetId: number
   /** How many guesses it took. */
   guesses: number
-  /** True if the Gen hint was taken. Absent = solved without it. */
+  /** True if a hint was taken. Absent = solved without it. */
   hinted?: true
   /** True if the player gave up (a loss: it ends the streak). `guesses` is how many they made. Absent = solved. */
   lost?: true
@@ -28,7 +28,7 @@ export interface HistoryStats {
   gaveUp: number
   averageGuesses: number | null
   fewestGuesses: number | null
-  /** Share of solves (0-100, rounded) made without the Gen hint; null until something is solved. */
+  /** Share of solves (0-100, rounded) made without a hint; null until something is solved. */
   noHintPercent: number | null
 }
 
@@ -135,7 +135,7 @@ export interface EndlessRecord {
   scored: number
   /** Fewest guesses in a caught game; null until one is scored. */
   fewest: number | null
-  /** Caught games that used the Gen hint (games caught before the hint existed count as without). */
+  /** Caught games that used a hint (games caught before the hint existed count as without). */
   hinted: number
   last: string | null
 }
@@ -166,7 +166,7 @@ export function parseEndlessRecord(raw: unknown): EndlessRecord {
 
 /**
  * Counts a finished Endless game once; `guesses` is how many it took and `hinted` whether it used
- * the Gen hint. Returns the same record if it was already counted.
+ * a hint. Returns the same record if it was already counted.
  */
 export function recordEndless(
   record: EndlessRecord,
@@ -196,7 +196,7 @@ export interface EndlessStats {
   /** Average guesses per caught game; null until one is scored. */
   averageGuesses: number | null
   fewestGuesses: number | null
-  /** Share of caught games (0-100) caught without the Gen hint; null until one is caught. */
+  /** Share of caught games (0-100) caught without a hint; null until one is caught. */
   noHintPercent: number | null
 }
 

@@ -1,6 +1,6 @@
 /**
  * Public daily stats for the result screen: how many players solved today's
- * puzzle, how many guesses they needed and how many used the Gen hint. The
+ * puzzle, how many guesses they needed and how many used a hint. The
  * numbers come from the `stats` Supabase function (anonymous totals only).
  * The panel is shown after every Daily, even when you are the first to finish;
  * a failed or switched-off fetch just shows a short note instead.
@@ -15,7 +15,7 @@ export interface DailyStats {
   histogram: Record<number, number>
   /** Players who finished (solved or gave up); at least the number who solved. */
   finished: number
-  /** Finished players who took the Gen hint; null if the server doesn't say. */
+  /** Finished players who took a hint; null if the server doesn't say. */
   hinted: number | null
 }
 
@@ -30,7 +30,7 @@ export interface DailyStatsSummary {
   fasterThanPercent: number
   /** Share of solvers (0-100) who needed exactly as many guesses as you. */
   samePercent: number
-  /** Share of finished players (0-100) who took the Gen hint; null if unknown. */
+  /** Share of finished players (0-100) who took a hint; null if unknown. */
   hintPercent: number | null
   /** Bars for 1..HISTOGRAM_CAP (the last one is "10+"), with the count per bar. */
   bars: { label: string; count: number; isYou: boolean }[]

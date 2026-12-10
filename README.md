@@ -179,7 +179,7 @@ scripts/makeIcons.ts          builds the tab icon, home-screen icons and manifes
 scripts/icons/pokeball.txt    the hand-drawn Poké Ball (16x16 and 32x32 grids, one letter per colour); its 16x16 grid is also drawn in-game, at 1x, by CaptureScene and PixelBall (the board's guess count)
 src/lib/pokeballArt.ts        its palette and parser, shared by makeIcons.ts, the catch/escape scene and PixelBall (plus the pixel star)
 public/                       favicon.ico, apple-touch-icon.png, manifest.json and its icons (generated, committed)
-src/components/               Header, SearchBar, GuessGrid, FeedbackRow, ResultModal, HistoryModal, HelpModal (its Display & sound section and fan-project note are in HelpSections, shared with Party's Help), GiveUpModal, GensModal, HintPrompt, SideTabs (TypeTracker, HintPanel), Modal, and pixel icons (PixelBall, PixelBulb, PixelGear)
+src/components/               Header, SearchBar, GuessGrid, FeedbackRow, ResultModal, HistoryModal, HelpModal (its Display & sound section and fan-project note are in HelpSections, shared with Party's Help), GiveUpModal, GensModal, HintPrompt, SideTabs (TypeTracker, HintPanel, HintStats, hintContent), Modal, and pixel icons (PixelBall, PixelBulb, PixelGear)
 src/hooks/usePokemondle.ts    game state (target, guesses, status), saved to localStorage (answer id scrambled, see below)
 src/lib/history.ts            Daily history (solved and given up), streak maths, Endless stats and recent Endless games (pure, tested)
 src/hooks/useAnalytics.ts     wraps guesses with anonymous analytics
@@ -252,7 +252,7 @@ supabase/migrations/20261128160000_party_deck_off_realtime.sql  Party: the dealt
   between cards. There is no separate count line under the title. Before the first guess the board shows "Make your
   first guess to start!" instead.
 - **Columns**: Pokémon, Type 1, Type 2, Height, Weight, Color, Evolution (stage 1–3), Form, Egg Group, Shared Ability.
-  There is no Gen column: a guess never shows its generation, so the Gen is only revealed by the optional Gen hint.
+  There is no Gen column: a guess never shows its generation, so the Gen is only revealed by the optional Gen hint (see Hints).
   Green ✓ = match, yellow ~ = type in the other slot (or one shared egg group), red ✕ = no match, ▲/▼ = the answer is higher/lower.
   Every tile carries its ✓, ~, ✕, ▲ or ▼ as a small pixel mark in the same top-right corner spot (`src/components/ResultMark.tsx`), so no match, partial or miss depends on telling red from green.
   Form is green when the guess and the answer share a form category (Base, Mega, Regional, G-Max for Gigantamax, Cosmetic, Other), red otherwise; the tile shows the guess's own category.
@@ -260,25 +260,37 @@ supabase/migrations/20261128160000_party_deck_off_realtime.sql  Party: the dealt
   Shared Ability lists every ability the two share (hidden abilities count). With no match it is red and lists all of
   the guess's own abilities instead.
   Guessing the exact answer always turns every tile green. (Forms with no ability data on PokéAPI, like the new Legends Z-A Megas, borrow their base species' abilities in the data script.)
-- **Gen hint**: one mode for everyone (Hard mode and its Gen column were removed). Once a game has 5 guesses
-  (`HINT_AFTER_GUESSES` in `src/lib/game.ts`) and is still open, an in-game style text box pops up in the middle of
-  the screen over the dimmed background (`src/components/HintPrompt.tsx`), after the fifth row has flipped in. Its
-  question types out letter by letter (a tap, Enter, Space or Z/A finishes it), then offers **Show hint** (red, with the
-  pixel bulb) on the left and **No thanks** (white) on the right, where players expect "next". No thanks is focused, so a
-  stray Enter never spends the hint. Taps and keys are ignored for 0.5 s after the box opens and again after the two
-  buttons appear (`HINT_GUARD_MS`; the buttons are `aria-disabled` meanwhile), so a tap meant for the board can't
-  accept by accident. Show hint types out "This Pokémon is from Gen N!" with a stepping
-  ▼; advancing closes it. Esc or a tap on the dimmed background means No thanks. The pop-up appears once per game
-  (`localStorage['pokemondle:hint-offered']`, the last game offered in each mode). After that the hint lives in the
-  **◀ HINT** side tab on the right edge of the screen, under **◀ TYPES** (see Side tabs below), so it never crowds the
-  main page. Its panel (`src/components/HintPanel.tsx`) says how many guesses are left before the hint unlocks, then
-  offers a red **Show hint** button (with the pixel bulb, `PixelBulb.tsx`) that reveals the Gen right in the panel. Show
-  hint has the same 0.5 s guard (`HINT_GUARD_MS`, `aria-disabled` meanwhile), so a double tap on the tab can't spend it.
-  Once taken, the tab itself reads **◀ GEN N** for the rest of the game (the panel says "This Pokémon is from Gen N!"),
-  the save gets `hinted: true`, the result screen shows **Used the Gen hint**
-  and History marks the Daily with a bulb. A hinted win still counts as a win and keeps the streak; History shows
-  "N% of wins without a hint" for the Daily and for Endless. Analytics events carry `config.hint_used` (false until the hint is
-  taken), and the Daily stats panel says what share of players used it.
+- **Hints**: four optional hints, one mode for everyone (Hard mode and its Gen column were removed). They unlock at
+  growing guess counts, least helpful first (`HINTS` in `src/lib/hints.ts`, which also records the reasoning):
+  **Rarity** after 3 guesses (Legendary, Mythical, Baby, or none of those; about 0.7 bits, since nine in ten answers are
+  none of those), **Gen** after 5 (one of nine, about 3.1 bits; unchanged since Nov 2026), **Stat total** after 8
+  (whether the answer's base stat total is higher or lower than each guess, ▲▼ like Height and Weight; about 2.8 bits at
+  7 guesses and growing with every guess) and **First letter** after 12 (of the species name, so "Mega Venusaur" gives V;
+  about 4.2 bits, and far more with the search box, so it is the last resort). The gaps grow (2, 3, 4 guesses) as the
+  hints give more away. An Endless game drawn from a single Gen leaves out the Gen hint (`hintsFor` in `src/lib/game.ts`).
+  The data (`rarity`, `baseStatTotal`, `speciesName`) comes from PokéAPI via the data script.
+  When a hint unlocks, after its row has flipped in, an in-game style text box pops up in the middle of the screen over
+  the dimmed background (`src/components/HintPrompt.tsx`; texts in `src/components/hintContent.tsx`). Its question types
+  out letter by letter (a tap, Enter, Space or Z/A finishes it), then offers **Show hint** (red, with the pixel bulb) on
+  the left and **No thanks** (white) on the right, where players expect "next". No thanks is focused, so a stray Enter
+  never spends the hint. Taps and keys are ignored for 0.5 s after the box opens and again after the two buttons appear
+  (`HINT_GUARD_MS`; the buttons are `aria-disabled` meanwhile), so a tap meant for the board can't accept by accident.
+  Show hint types out the hint with a stepping ▼; advancing closes it. Esc or a tap on the dimmed background means No
+  thanks. Each hint pops up once per game; if several are waiting (a save restored mid-game), only the newest is
+  offered (`localStorage['pokemondle:hint-offered']`: per mode, the game and the hints offered in it; the old form, just
+  the game id, counts as Rarity and Gen offered). After that the hints live in the **◀ HINT** side tab on the right edge
+  of the screen, under **◀ TYPES** (see Side tabs below), so they never crowd the main page. Its **Hints** panel
+  (`src/components/HintPanel.tsx`) lists all four, each under its name with the pixel bulb (`PixelBulb.tsx`): locked
+  ("Unlocks after 8 guesses. 2 more guesses to go."), then a red **Show hint** button with the same 0.5 s guard, then the
+  hint itself for the rest of the game. The Stat total hint shows the closest guess below and above the answer, each
+  with the board's ▲/▼ mark ("Higher than Pikachu (320)"; `src/components/HintStats.tsx`), and updates as you guess.
+  Once the Gen hint is taken the tab itself reads **◀ GEN N**. A finished game shows "Not used this game." for hints
+  not taken. The save gets `hinted: true` and `hints` (the ids taken, in order), the result screen shows **Used the Gen
+  hint** (one hint) or **Used N hints**, and History marks the game with a bulb. A hinted win still counts as a win and
+  keeps the streak; History shows "N% of wins without a hint" for the Daily and for Endless. Analytics events carry
+  `config.hint_used` (false until a hint is taken) and `config.hints` ("rarity.gen", empty for none; games before Dec
+  2026 have no key, and their `hint_used` meant the Gen hint), and the Daily stats panel says what share of players used
+  a hint.
 - **Type tracker**: a notepad of all 18 types that the player taps to mark a type as ruled out
   (`src/components/TypeTracker.tsx`). It is only a memory aid: nothing in the game reads it, it never fills itself in from
   guesses, and it isn't sent to analytics. Each toggle is drawn like the type labels in the DS games (the owner's reference):
@@ -290,10 +302,9 @@ supabase/migrations/20261128160000_party_deck_off_realtime.sql  Party: the dealt
   the pixel font), so it never relies on colour alone.
   It sits off to the side so it never crowds the game, in the first of the side tabs.
 - **Side tabs** (`src/components/SideTabs.tsx`): on every screen size two narrow tabs are stacked on the right edge of the
-  screen, vertically centred as a pair 6 px apart: **◀ TYPES** (the Type tracker) and, under it, **◀ HINT** (the Gen hint,
-  left out in an Endless game drawn from a single Gen). They are 30 px wide, 28 px with 8 px letters under 360 px, so
+  screen, vertically centred as a pair 6 px apart: **◀ TYPES** (the Type tracker) and, under it, **◀ HINT** (the hints). They are 30 px wide, 28 px with 8 px letters under 360 px, so
   their letters keep design rule 4's 10 px from their edges. A tab slides out its panel to its left: the Type tracker's
-  18 types in three columns with **Clear**, or the Gen hint. One panel is open at a time; the tabs stay in place and the
+  18 types in three columns with **Clear**, or the four hints. One panel is open at a time; the tabs stay in place and the
   open one is pressed in (design rule 2). Tapping it again, the panel's close button or Esc puts the panel away. A panel
   isn't a dialog: the page stays usable while it is open. On every screen size an open panel (18.5rem wide from 1024 px)
   slides over the board until closed; the board keeps its usual layout underneath (Lucas chose this, 2026-11-30, over
@@ -313,7 +324,7 @@ supabase/migrations/20261128160000_party_deck_off_realtime.sql  Party: the dealt
   height and weight come from the local dataset; category and text are fetched from PokéAPI's `pokemon-species`
   endpoint only when the game ends, on a win or a give up (cached per session), with a graceful message if offline (`src/lib/dexEntry.ts`). On the
   Daily it always shows **Today's stats**: boxes for players who solved it, the average guesses, how many gave up and
-  the share who used the Gen hint, a line with how you rank (not after a give up), and a small guesses histogram, or "You're the first to solve today's
+  the share who used a hint, a line with how you rank (not after a give up), and a small guesses histogram, or "You're the first to solve today's
   Pokémon!" when nobody else has yet (see [Public daily stats](#public-daily-stats)). Endless shows a **New Pokémon** button instead.
   A white **History** button sits on the result screen in both modes, beside a red main action: **New Pokémon** in
   Endless, **Play Endless** on the Daily (closes the Daily result as ✕ would and switches to Endless, with focus on the
@@ -325,7 +336,7 @@ supabase/migrations/20261128160000_party_deck_off_realtime.sql  Party: the dealt
 
 ### Saved games
 
-Each mode's game is saved in `localStorage` (`pokemondle:daily`, `pokemondle:endless`). A game where the Gen hint was taken adds `hinted: true` (any other value makes the save invalid). Saves from when Hard mode existed carry `hard: true`; `decodeSave` drops it, so those games, even one still in progress, carry on as ordinary games. The old `pokemondle:hard-mode` and `pokemondle:seen-hard-notice` settings are deleted on load. The answer is stored scrambled
+Each mode's game is saved in `localStorage` (`pokemondle:daily`, `pokemondle:endless`). A game where a hint was taken adds `hinted: true` and `hints` (the hint ids taken, in order; unknown or repeated ids, or `hints` without `hinted`, make the save invalid). An older save with `hinted: true` and no `hints` reads as the Gen hint. Saves from when Hard mode existed carry `hard: true`; `decodeSave` drops it, so those games, even one still in progress, carry on as ordinary games. The old `pokemondle:hard-mode` and `pokemondle:seen-hard-notice` settings are deleted on load. The answer is stored scrambled
 (`t`, see `encodeSave` in `src/lib/game.ts`) rather than as a plain id, so it can't be read at a glance in the browser's
 storage panel. This is only a deterrent: the game is fully client-side, so a determined player can still work it out.
 An Endless game drawn from only some Gens adds `gens` (a sorted list such as `[1, 4]`; absent means all nine; only valid on an Endless save whose answer is from one of them).
@@ -335,7 +346,7 @@ Older plain saves are still read.
 ### History and streaks
 
 - Every finished Daily is saved on the player's own device in `localStorage['pokemondle:history']` (date, answer id,
-  guess count, `hinted: true` if the Gen hint was taken, and `lost: true` if it was given up; entries from the Hard mode days lose their `hard` flag and count as ordinary solves). No account or server is involved, so it doesn't carry over between devices or browsers.
+  guess count, `hinted: true` if a hint was taken, and `lost: true` if it was given up; entries from the Hard mode days lose their `hard` flag and count as ordinary solves). No account or server is involved, so it doesn't carry over between devices or browsers.
 - History and the streak live on the **result screen** only, never on the play page: the Daily result shows
   "Streak: N days · Best: N", and its **History** button (in Endless too) opens History on the mode being played,
   with a Daily / Endless switch at the top (styled like the header's mode switch: the chosen side green and pressed
@@ -607,7 +618,7 @@ game sends `game_finished` with `result: 'won'`, or `'lost'` when a game (Daily 
 Daily counts toward the public Daily stats' players-finished total and solve rate, but not the guesses-to-solve chart.
 
 Players can switch off "Share anonymous stats" in the Help screen (the "?" button), which also briefly explains that only
-anonymous game events (guesses, results, device type, and whether the Gen hint was taken) are recorded. Players are opted out automatically if their browser sends Global Privacy Control (`navigator.globalPrivacyControl`)
+anonymous game events (guesses, results, device type, and which hints were taken) are recorded. Players are opted out automatically if their browser sends Global Privacy Control (`navigator.globalPrivacyControl`)
 or Do Not Track, or if `localStorage['pokemondle:analytics-opt-out']` is `'true'` (`setTrackingOptOut()` in
 `src/lib/analytics.ts` sets it, and the Help switch calls it; the choice is also held in memory for the session if
 storage is unavailable). When the browser sends GPC or Do Not Track, the
@@ -617,7 +628,7 @@ switch is shown off and disabled.
 
 The Daily result screen reads totals from the `stats` Edge Function
 (`GET /functions/v1/stats?date=YYYY-MM-DD`), which calls `public_daily_stats()` and returns only
-`games_finished`, `wins`, `solve_rate`, `hinted` (finished games that took the Gen hint) and a guesses histogram. Nothing per-player and never the answer.
+`games_finished`, `wins`, `solve_rate`, `hinted` (finished games that took a hint) and a guesses histogram. Nothing per-player and never the answer.
 Each network (IP) counts at most once per puzzle and UTC day (migration `20261110010000_public_stats_one_per_visitor.sql`),
 so one person cannot skew it by posting many finishes, and players sharing one Wi-Fi count as one. Totals are served
 from the first finished game (there is no minimum any more), so the panel shows after every Daily. Responses are cached for 60 s.

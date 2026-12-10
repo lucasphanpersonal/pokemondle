@@ -10,6 +10,7 @@ interface GameView {
   guesses: Pokemon[]
   gameStatus: GameStatus
   hinted: boolean
+  hintsTaken: readonly string[]
   submitGuessDetailed: (pokemon: Pokemon) => { result: GuessResult; applied: AppliedGuess | null }
 }
 
@@ -40,7 +41,7 @@ export function finishedTransition(last: SeenGame | null, current: SeenGame): 'w
  * per-game stored flag also dedupes across StrictMode and tabs).
  */
 export function useAnalytics(game: GameView): (pokemon: Pokemon) => { result: GuessResult; applied: AppliedGuess | null } {
-  const { mode, gameKey, targetPokemon, guesses, gameStatus, hinted, submitGuessDetailed } = game
+  const { mode, gameKey, targetPokemon, guesses, gameStatus, hinted, hintsTaken, submitGuessDetailed } = game
   useEffect(() => startAnalytics(), [])
 
   // Tagged with the game the guess was actually applied to (not the rendered
@@ -51,7 +52,7 @@ export function useAnalytics(game: GameView): (pokemon: Pokemon) => { result: Gu
       const outcome = submitGuessDetailed(pokemon)
       const { result, applied } = outcome
       if (result === 'ok' && applied) {
-        const ref = { mode: applied.mode, gameKey: applied.gameKey, targetId: applied.targetId, hinted: applied.hinted }
+        const ref = { mode: applied.mode, gameKey: applied.gameKey, targetId: applied.targetId, hinted: applied.hinted, hints: applied.hints }
         trackGuess(ref, {
           guessId: pokemon.id,
           guessNumber: applied.guessNumber,
@@ -67,13 +68,15 @@ export function useAnalytics(game: GameView): (pokemon: Pokemon) => { result: Gu
     [submitGuessDetailed],
   )
 
+  // A string, so the effect below doesn't re-run for a new array with the same hints.
+  const hintsKey = hintsTaken.join('.')
   const prev = useRef<SeenGame | null>(null)
   useEffect(() => {
     const current = { id: `${mode}:${gameKey}`, status: gameStatus }
     const finished = finishedTransition(prev.current, current)
     prev.current = current
-    if (finished) trackFinish({ mode, gameKey, targetId: targetPokemon.id, hinted }, finished, guesses.length)
-  }, [mode, gameKey, gameStatus, targetPokemon.id, guesses.length, hinted])
+    if (finished) trackFinish({ mode, gameKey, targetId: targetPokemon.id, hinted, hints: hintsKey ? hintsKey.split('.') : [] }, finished, guesses.length)
+  }, [mode, gameKey, gameStatus, targetPokemon.id, guesses.length, hinted, hintsKey])
 
   return wrapped
 }
