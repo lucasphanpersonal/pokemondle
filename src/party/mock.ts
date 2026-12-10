@@ -22,7 +22,8 @@
  *                         names (Starts with S, Space or hyphen in name, Galarian form) or
  *                         long (Weak to Fighting, Yellow, 10+ letter name),
  *                         rarity (Dragon type, Pseudo-legendary line, Can learn Flamethrower),
- *                         legend (Legendary, Genderless, Can learn Thunderbolt) or evo (Normal type, Evolves by happiness)
+ *                         legend (Legendary, Genderless, Can learn Thunderbolt), evo (Normal type, Evolves by happiness),
+ *                         group (Starter line, Gen 4, Name ends in E), eevee (Eeveelution) or chain (Water type, Chain)
  *   &out=1                the player after the one whose turn it is is out (0 lives)
  *   &out=all              everyone but the player on turn is out: the last one standing must still answer to win
  *   &answers=4            answers already said this round (default 2)
@@ -65,7 +66,7 @@ import { PARTY_CONFIG, tierForRound, type TierId } from '../config/partyConfig.t
 import { unusedEntries } from '../lib/party/categories.ts'
 import type { Category } from '../lib/party/types.ts'
 import { POKEDEX, POKEDEX_BY_ID } from '../lib/pokedex.ts'
-import { checkLocally, isLastTurnOfLap, nextRoundStarter, answersLeftFor, usedIds } from './game.ts'
+import { checkLocally, isLastTurnOfLap, nextRoundStarter, answersLeftFor, chainLetterFor, usedIds } from './game.ts'
 import { alsoFitSeed, CLEARED_MS, roundEndKey, SOLO_CLEARED_MS, TIMEUP_ROUND_MS, timeoutKey } from './moments.ts'
 import type { PartyRoute } from './route.ts'
 import type {
@@ -119,6 +120,9 @@ const CATEGORIES: Record<string, Category> = {
   rarity: [{ kind: 'rarity', value: 'pseudo' }, { kind: 'type', value: 'Dragon' }, { kind: 'move', value: 'Flamethrower' }],
   legend: [{ kind: 'rarity', value: 'legendary' }, { kind: 'gender', value: 'none' }, { kind: 'move', value: 'Thunderbolt' }],
   evo: [{ kind: 'evo', value: 'happiness' }, { kind: 'type', value: 'Normal' }],
+  group: [{ kind: 'group', value: 'starter' }, { kind: 'gen', value: 4 }, { kind: 'name', value: 'endsE' }],
+  eevee: [{ kind: 'group', value: 'eeveelution' }],
+  chain: [{ kind: 'type', value: 'Water' }, { kind: 'chain', value: 'last' }],
 }
 
 /** The categories later rounds deal, by tier (round 1 uses &parts). */
@@ -181,6 +185,7 @@ function gameFor(lobby: LobbyView, q: URLSearchParams): MockGame {
     tier: tier.id,
     category,
     left: answersLeftFor(category, answers, POKEDEX, POKEDEX_BY_ID),
+    chainLetter: chainLetterFor(category, answers, POKEDEX, POKEDEX_BY_ID),
     players,
     meId: lobby.meId,
     turnPlayerId: players[turnAt].id,
@@ -205,7 +210,7 @@ function gameFor(lobby: LobbyView, q: URLSearchParams): MockGame {
 /** &miss: a wrong guess by `by` on the first turn (part: doesn't fit, used: the newest answer again, long: a long name). */
 function mockMiss(kind: string | null, category: Category, answers: GameAnswer[], by: { id: string; nickname: string }): GameView['miss'] {
   if (!kind) return null
-  const wrong = (p: (typeof POKEDEX)[number]) => !checkLocally(category, p, answers, POKEDEX_BY_ID).ok
+  const wrong = (p: (typeof POKEDEX)[number]) => !checkLocally(category, p, answers, POKEDEX_BY_ID, POKEDEX).ok
   const pick =
     kind === 'used' && answers[0]
       ? POKEDEX_BY_ID.get(answers[0].pokemonId)
@@ -213,7 +218,7 @@ function mockMiss(kind: string | null, category: Category, answers: GameAnswer[]
         ? [...POKEDEX].filter(wrong).sort((a, b) => b.name.length - a.name.length)[0]
         : POKEDEX.find((p) => p.name === 'Pikachu' && wrong(p)) ?? POKEDEX.find(wrong)
   if (!pick) return null
-  const check = checkLocally(category, pick, answers, POKEDEX_BY_ID)
+  const check = checkLocally(category, pick, answers, POKEDEX_BY_ID, POKEDEX)
   if (check.ok) return null
   return { id: 'm1', playerId: by.id, nickname: by.nickname, pokemonId: pick.id, why: check.why, reason: check.reason, turnNo: 1 }
 }
@@ -253,6 +258,7 @@ function nextRound(game: MockGame, pauseMs: number = CLEARED_MS): MockGame {
     category,
     answers: [],
     left: answersLeftFor(category, [], POKEDEX, POKEDEX_BY_ID),
+    chainLetter: null,
     turnPlayerId: starter,
     roundStarter: starter,
     turnNo: game.turnNo + 1,
@@ -306,6 +312,7 @@ function passTurn(game: MockGame, by: string, pokemonId: number, n: number): Moc
   return withLap({
     ...played,
     left,
+    chainLetter: chainLetterFor(game.category, answers, POKEDEX, POKEDEX_BY_ID),
     turnPlayerId: nextLiving(game, by),
     turnNo: game.turnNo + 1,
     deadlineAt: Date.now() + game.seconds * 1000,
@@ -601,7 +608,7 @@ export function useMockParty(route: PartyRoute): PartyController & { inGame: boo
       const p = POKEDEX_BY_ID.get(pokemonId)
       if (!g || !p || g.turnPlayerId !== g.meId) return { ok: false, reason: "It's not your turn." }
       if (g.deadlineAt !== null && Date.now() > g.deadlineAt + PARTY_CONFIG.graceMs) return { ok: false, reason: 'Too late!' }
-      const check = checkLocally(g.category, p, g.answers, POKEDEX_BY_ID)
+      const check = checkLocally(g.category, p, g.answers, POKEDEX_BY_ID, POKEDEX)
       if (!check.ok) return { ok: false, reason: check.reason }
       step((cur) => passTurn(cur, cur.meId, pokemonId, ++counter.current))
       return { ok: true }

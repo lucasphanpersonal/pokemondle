@@ -1,5 +1,5 @@
 import { PARTY_TIERS } from '../config/partyConfig.ts'
-import { answersLeft, categoryParts, categorySentence, checkAnswer, partLabel } from '../lib/party/categories.ts'
+import { answersLeft, categoryParts, categorySentence, chainLetter, checkAnswer, partLabel } from '../lib/party/categories.ts'
 import type { AnswerCheck, Category, Part } from '../lib/party/types.ts'
 import type { Pokemon } from '../types/pokemon.ts'
 import type { GameAnswer, GamePlayer, GameView } from './types.ts'
@@ -123,8 +123,8 @@ export interface TurnText {
  * thinking…". When only the player on turn is left they still have to answer to win: "Last one in! Name a Fire type,
  * Stage 2 to win!" / "Misty needs a Fire type, Stage 2 to win."
  */
-export function turnText(view: Pick<GameView, 'players' | 'turnPlayerId' | 'meId' | 'category' | 'solo'>): TurnText {
-  const sentence = categorySentence(view.category)
+export function turnText(view: Pick<GameView, 'players' | 'turnPlayerId' | 'meId' | 'category' | 'chainLetter' | 'solo'>): TurnText {
+  const sentence = categorySentence(view.category, view.chainLetter ?? null)
   const turn = view.players.find((p) => p.id === view.turnPlayerId)
   const me = view.players.find((p) => p.id === view.meId)
   // A solo game: every turn is the player's, with nobody to beat (watchers see whose run it is).
@@ -151,13 +151,24 @@ export function usedIds(answers: readonly Pick<GameAnswer, 'pokemonId'>[], byId:
   return used
 }
 
-/** GameView.left for the room connection: answers that fit `category` and weren't said in `answers`. */
+/**
+ * A chain category's letter for the next answer (null: no chain, the round's first answer, or a dead end, so any letter
+ * goes). `answers` are this round's, newest first, so the first one is the answer before.
+ */
+export const chainLetterFor = (
+  category: Category,
+  answers: readonly Pick<GameAnswer, 'pokemonId'>[],
+  dataset: readonly Pokemon[],
+  byId: ReadonlyMap<number, Pokemon>,
+): string | null => chainLetter(category, dataset, usedIds(answers, byId), answers[0] ? byId.get(answers[0].pokemonId) : null)
+
+/** GameView.left for the room connection: answers that fit `category` (and a chain's letter) and weren't said in `answers`. */
 export const answersLeftFor = (
   category: Category,
   answers: readonly Pick<GameAnswer, 'pokemonId'>[],
   dataset: readonly Pokemon[],
   byId: ReadonlyMap<number, Pokemon>,
-): number => answersLeft(category, dataset, usedIds(answers, byId))
+): number => answersLeft(category, dataset, usedIds(answers, byId), chainLetterFor(category, answers, dataset, byId))
 
 /** Checks an answer on this browser before it's sent: the same check the server makes, so a wrong one needs no request. */
 export const checkLocally = (
@@ -165,7 +176,8 @@ export const checkLocally = (
   pokemon: Pokemon,
   answers: readonly Pick<GameAnswer, 'pokemonId'>[],
   byId: ReadonlyMap<number, Pokemon>,
-): AnswerCheck => checkAnswer(category, pokemon, usedIds(answers, byId))
+  dataset: readonly Pokemon[],
+): AnswerCheck => checkAnswer(category, pokemon, usedIds(answers, byId), chainLetterFor(category, answers, dataset, byId))
 
 /** How long a wrong answer's reason stays under the search box (a newer wrong answer replaces it and starts over). */
 export const WRONG_MS = 3000

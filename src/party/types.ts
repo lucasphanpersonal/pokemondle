@@ -121,6 +121,8 @@ export interface GameView {
   category: Category
   /** Answers that still fit and weren't said this round ("14 left"): `answersLeftFor(category, answers)` in game.ts. */
   left: number
+  /** A chain category's letter for the next answer (`chainLetterFor` in game.ts); null when any letter goes. */
+  chainLetter?: string | null
   /**
    * Seated players (party_players.seat not null, gone_at null) in turn order (by seat), out players included: the rail
    * greys them.

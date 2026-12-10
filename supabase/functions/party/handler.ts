@@ -1,7 +1,7 @@
 // The party Edge Function's request handling, kept free of Deno globals and of the Supabase client so it can be
 // unit-tested with fake dependencies (handler.test.ts). index.ts wires in the real ones.
 // Tokens are never logged, hashed or stored here: they go straight to the SQL functions, which own all turn rules.
-import { answersLeft, checkAnswer, dealDeck } from '../_shared/party/categories.ts'
+import { answersLeft, chainLetter, checkAnswer, dealDeck } from '../_shared/party/categories.ts'
 import { PARTY_CONFIG, PARTY_TIERS } from '../_shared/party/partyConfig.ts'
 import type { Pokemon } from '../_shared/party/pokemon.ts'
 import type { Category } from '../_shared/party/types.ts'
@@ -307,8 +307,11 @@ export async function handleParty(req: PartyRequest, deps: PartyDeps): Promise<P
         if (ctx.turn_player_id !== v.player_id) return fail('not_your_turn')
         const category = ctx.parts
         if (!category) return fail('not_playing')
+        // ctx.used is in the order the answers were given, so its last id is the answer before (a chain's letter).
         const used = new Set(ctx.used)
-        const check = checkAnswer(category, pokemon, used)
+        const byId = (id: number | undefined) => (id === undefined ? null : (deps.dataset.find((p) => p.id === id) ?? null))
+        const letter = chainLetter(category, deps.dataset, used, byId(ctx.used[ctx.used.length - 1]))
+        const check = checkAnswer(category, pokemon, used, letter)
         if (!check.ok) {
           // A wrong answer costs time, not a life. A miss is recorded for the room to see (SQL checks the token, the
           // turn, the deadline and the per-turn cap, and writes nothing else); an answer that turns out wrong (a
@@ -335,7 +338,8 @@ export async function handleParty(req: PartyRequest, deps: PartyDeps): Promise<P
           })
         }
         if (action === 'miss') return fail('not_wrong')
-        const exhausted = answersLeft(category, deps.dataset, new Set([...used, pokemon.id])) === 0
+        const after = new Set([...used, pokemon.id])
+        const exhausted = answersLeft(category, deps.dataset, after, chainLetter(category, deps.dataset, after, pokemon)) === 0
         return finish(
           await deps.rpc('party_apply_answer', {
             p_room_id: v.room_id,
