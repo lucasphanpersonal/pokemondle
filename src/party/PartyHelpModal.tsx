@@ -36,6 +36,22 @@ export function PartyHelpModal({ onClose }: PartyHelpModalProps) {
           category on screen, like <strong>Fire type</strong> or <strong>Fire type, Stage 2</strong>, before your time
           runs out.
         </p>
+        <Rule title="Categories">
+          <p>A category has one to three parts, and the answer must fit them all. A part can be:</p>
+          <ul className="mt-2 space-y-2">
+            <li>a type, a <strong>Monotype</strong> (one type only) or two types together</li>
+            <li>
+              a weakness: <strong>Weak to Ice</strong> (2× or 4×), <strong>4× weak to Ice</strong> or{' '}
+              <strong>Immune to Ground</strong>. Only types count, so an ability like Levitate doesn't make a Pokémon immune.
+            </li>
+            <li>Gen, colour, evolution stage, egg group, ability or size</li>
+            <li>a form: Mega, Regional, G-Max, or a region&apos;s forms (Alolan, Galarian, Hisuian)</li>
+            <li>
+              the name: its first letter, {PARTY_CONFIG.longNameLetters}+ letters, a double letter, a space or hyphen, or
+              ending in E. Names count without the form, so Alolan Vulpix starts with V.
+            </li>
+          </ul>
+        </Rule>
         <Rule title="Host or join">
           <p>
             One player types a name and taps <strong>Host a room</strong>. The room gets a 4-letter code. Friends open the

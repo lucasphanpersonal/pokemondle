@@ -14,6 +14,7 @@ import {
   fitsCategory,
   fittingEntries,
   partCatalog,
+  partFamily,
   partFits,
   partKey,
   poolOf,
@@ -94,6 +95,32 @@ describe('partFits (one test per part)', () => {
     ['size: tall', { kind: 'size', value: 'tall' }, byName('Mega Venusaur'), true],
     ['size: tiny', { kind: 'size', value: 'tiny' }, byName('Pikachu'), true], // 0.4 m
     ['size: tiny is under 0.5 m, not at it', { kind: 'size', value: 'tiny' }, charizard, false],
+    ['weak: 2×', { kind: 'weak', value: 'Water' }, charizard, true],
+    ['weak: 4× counts too', { kind: 'weak', value: 'Rock' }, charizard, true],
+    ['weak: resisted', { kind: 'weak', value: 'Grass' }, charizard, false],
+    ['weak4', { kind: 'weak4', value: 'Rock' }, charizard, true],
+    ['weak4: only 2×', { kind: 'weak4', value: 'Water' }, charizard, false],
+    ['immune', { kind: 'immune', value: 'Ground' }, charizard, true],
+    ['immune: types only, so Levitate does not count', { kind: 'immune', value: 'Ground' }, byName('Bronzong'), false],
+    ['immune: Ghost to Normal', { kind: 'immune', value: 'Normal' }, byName('Gengar'), true],
+    ['region', { kind: 'region', value: 'Alolan' }, byName('Alolan Ninetales'), true],
+    ['region, wrong one', { kind: 'region', value: 'Galarian' }, byName('Alolan Ninetales'), false],
+    ['region: a base form is none', { kind: 'region', value: 'Alolan' }, byName('Ninetales'), false],
+    ['letter', { kind: 'letter', value: 'C' }, charizard, true],
+    ['letter uses the species name', { kind: 'letter', value: 'N' }, byName('Alolan Ninetales'), true],
+    ['letter: not the form name', { kind: 'letter', value: 'A' }, byName('Alolan Ninetales'), false],
+    ['letter: not a Mega', { kind: 'letter', value: 'M' }, byName('Mega Venusaur'), false],
+    ['name: 10+ letters', { kind: 'name', value: 'long' }, byName('Crabominable'), true],
+    ['name: 9 letters is short', { kind: 'name', value: 'long' }, charizard, false],
+    ['name: double letter', { kind: 'name', value: 'double' }, byName('Weedle'), true],
+    ['name: no double letter across a hyphen', { kind: 'name', value: 'double' }, byName('Ho-Oh'), false],
+    ['name: double letter, none', { kind: 'name', value: 'double' }, charizard, false],
+    ['name: space', { kind: 'name', value: 'spaced' }, byName('Mr. Mime'), true],
+    ['name: hyphen', { kind: 'name', value: 'spaced' }, byName('Porygon-Z'), true],
+    ['name: no space', { kind: 'name', value: 'spaced' }, charizard, false],
+    ['name: ends in E', { kind: 'name', value: 'endsE' }, byName('Weedle'), true],
+    ['name: ends in an accented e', { kind: 'name', value: 'endsE' }, byName('Flabébé'), true],
+    ['name: ends in something else', { kind: 'name', value: 'endsE' }, charizard, false],
   ]
   for (const [name, part, pokemon, expected] of cases) {
     it(name, () => expect(partFits(part, pokemon)).toBe(expected))
@@ -192,8 +219,19 @@ describe('checkAnswer and its reasons', () => {
       [{ kind: 'size', value: 'heavy' }, "Charmander isn't over 100 kg"],
       [{ kind: 'size', value: 'tall' }, "Charmander isn't over 2 m"],
       [{ kind: 'size', value: 'tiny' }, "Charmander isn't under 0.5 m"],
+      [{ kind: 'weak', value: 'Grass' }, "Charmander isn't weak to Grass"],
+      [{ kind: 'weak4', value: 'Water' }, "Charmander isn't 4× weak to Water"],
+      [{ kind: 'immune', value: 'Ground' }, "Charmander isn't immune to Ground"],
+      [{ kind: 'region', value: 'Alolan' }, "Charmander isn't an Alolan form"],
+      [{ kind: 'letter', value: 'S' }, "Charmander doesn't start with S"],
+      [{ kind: 'name', value: 'double' }, 'Charmander has no double letter'],
+      [{ kind: 'name', value: 'spaced' }, 'Charmander has no space or hyphen'],
+      [{ kind: 'name', value: 'endsE' }, "Charmander doesn't end in E"],
     ]
     for (const [part, text] of reasons) expect(reasonFor([part], 'Charmander')).toBe(text)
+    expect(reasonFor([{ kind: 'name', value: 'long' }], 'Pikachu')).toBe('Pikachu has fewer than 10 letters')
+    // Name parts talk about the species name, which is what they check.
+    expect(reasonFor([{ kind: 'letter', value: 'A' }], 'Alolan Ninetales')).toBe("Ninetales doesn't start with A")
   })
 })
 
@@ -223,11 +261,28 @@ describe('labels', () => {
         { kind: 'gen', value: 3 },
       ]),
     ).toBe('a Ghost type, Gen 3 with Levitate')
+    expect(categorySentence([{ kind: 'weak', value: 'Ice' }])).toBe('a Pokémon weak to Ice')
+    expect(categorySentence([{ kind: 'weak4', value: 'Ice' }])).toBe('a Pokémon 4× weak to Ice')
+    expect(categorySentence([{ kind: 'immune', value: 'Ground' }])).toBe('a Pokémon immune to Ground')
+    expect(categorySentence([{ kind: 'region', value: 'Alolan' }])).toBe('an Alolan form Pokémon')
+    expect(categorySentence([{ kind: 'letter', value: 'S' }])).toBe('a Pokémon starting with S')
+    expect(categorySentence([{ kind: 'name', value: 'long' }])).toBe('a Pokémon with a name of 10+ letters')
+    expect(categorySentence([{ kind: 'name', value: 'endsE' }])).toBe('a Pokémon whose name ends in E')
+    expect(
+      categorySentence([
+        { kind: 'letter', value: 'S' },
+        { kind: 'weak', value: 'Ice' },
+        { kind: 'gen', value: 4 },
+      ]),
+    ).toBe('a Gen 4 Pokémon weak to Ice and starting with S')
   })
   it('gives each part chip text', () => {
     expect(categoryParts([{ kind: 'size', value: 'tiny' }])).toEqual(['Under 0.5 m'])
     expect(categoryParts([{ kind: 'form', value: 'gmax' }])).toEqual(['G-Max'])
     expect(categoryParts([{ kind: 'eggGroup', value: 'Water 1' }])).toEqual(['Water 1 egg group'])
+    expect(categoryParts([{ kind: 'weak4', value: 'Ice' }])).toEqual(['4× weak to Ice'])
+    expect(categoryParts([{ kind: 'region', value: 'Hisuian' }])).toEqual(['Hisuian form'])
+    expect(categoryParts([{ kind: 'name', value: 'spaced' }])).toEqual(['Space or hyphen in name'])
   })
 })
 
@@ -250,13 +305,26 @@ describe('part catalog', () => {
   it('offers every kind and leaves out rare abilities', () => {
     const catalog = partCatalog(dex)
     const kinds = new Set(catalog.map((p) => p.kind))
-    for (const kind of ['type', 'pure', 'pair', 'gen', 'color', 'stage', 'form', 'eggGroup', 'ability', 'size']) {
+    const all = ['type', 'pure', 'pair', 'gen', 'color', 'stage', 'form', 'eggGroup', 'ability', 'size', 'weak', 'weak4', 'immune', 'region', 'letter', 'name']
+    for (const kind of all) {
       expect(kinds.has(kind as Part['kind'])).toBe(true)
     }
     for (const part of catalog.filter((p) => p.kind === 'ability')) {
       expect(poolOf([part], dex)).toBeGreaterThanOrEqual(PARTY_CONFIG.abilityMinPool)
     }
     expect(new Set(catalog.map(partKey)).size).toBe(catalog.length)
+  })
+  it('leaves out rare letters, tiny 4× pools, Paldean forms and the Fighting immunity that repeats Normal', () => {
+    const keys = new Set(partCatalog(dex).map(partKey))
+    for (const letter of ['X', 'Q', 'U', 'Y']) expect(keys.has(`letter:${letter}`)).toBe(false)
+    expect(keys.has('letter:S')).toBe(true)
+    for (const part of partCatalog(dex).filter((p) => p.kind === 'weak4' || p.kind === 'letter')) {
+      expect(poolOf([part], dex)).toBeGreaterThanOrEqual(part.kind === 'weak4' ? PARTY_CONFIG.weak4MinPool : PARTY_CONFIG.letterMinPool)
+    }
+    expect(keys.has('weak4:Ice')).toBe(true)
+    expect(keys.has('weak4:Psychic')).toBe(false)
+    expect(keys.has('immune:Fighting')).toBe(false)
+    expect([...keys].filter((k) => k.startsWith('region:')).sort()).toEqual(['region:Alolan', 'region:Galarian', 'region:Hisuian'])
   })
 })
 
@@ -341,7 +409,7 @@ describe('dealDeck', () => {
       expect(entry.pool).toBe(poolOf(entry.category, dex))
     })
     expect(deck.slice(0, 3).every((e) => e.category.length === 1)).toBe(true)
-    expect(deck[10].category).toHaveLength(3) // round 11: Expert, three single-column parts
+    expect(categoryColumns(deck[10].category)).toBe(3) // round 11: Expert, three columns
   })
   it('can start at a later tier', () => {
     const deck = dealDeck('hard-start', 4, dex, { startTier: 'hard', size: 5 })
@@ -362,10 +430,20 @@ describe('dealDeck', () => {
       }
     }
   })
+  it('always deals the tier\'s column count, with 4× weak counting as two columns', () => {
+    for (const players of [2, 8]) {
+      for (let i = 0; i < 150; i++) {
+        for (const { category, tier } of dealDeck(`cols-${players}-${i}`, players, dex, { size: 14 })) {
+          expect(PARTY_TIERS.find((t) => t.id === tier)!.columns).toContain(categoryColumns(category))
+        }
+      }
+    }
+  }, 60_000)
   it('never puts two parts of a typing in one category', () => {
     for (let i = 0; i < 50; i++) {
       for (const { category } of dealDeck(`typing-${i}`, 2, dex)) {
-        expect(category.filter((p) => p.kind === 'type' || p.kind === 'pure' || p.kind === 'pair').length).toBeLessThanOrEqual(1)
+        expect(category.filter((p) => partFamily(p) === 'typing').length).toBeLessThanOrEqual(1)
+        expect(category.filter((p) => p.kind === 'form' || p.kind === 'region').length).toBeLessThanOrEqual(1)
       }
     }
   })

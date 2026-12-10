@@ -21,7 +21,8 @@ export interface TierConfig {
   maxPool: number
   /**
    * How likely the dealer is to try each kind of part, relative to 1 (a kind left out counts as 1, 0 never deals it).
-   * Keys are part kinds: pair, pure, type, stage, gen, color, form, eggGroup, ability, size. A weight shifts how often a
+   * Keys are part kinds: pair, pure, type, stage, gen, color, form, eggGroup, ability, size, weak, weak4, immune, region,
+   * letter, name. A weight shifts how often a
    * kind is tried, not how often it is dealt: draws that miss the pool limits are thrown away and redrawn.
    */
   kindWeights: Readonly<Record<string, number>>
@@ -33,10 +34,10 @@ export interface TierConfig {
 }
 
 export const PARTY_TIERS: readonly TierConfig[] = [
-  { id: 'easy', name: 'Easy', fromRound: 1, columns: [1], minPool: 60, maxPool: Infinity, kindWeights: { ability: 0 } },
-  { id: 'medium', name: 'Medium', fromRound: 4, columns: [1, 2], minPool: 20, maxPool: 60, kindWeights: { pair: 14, ability: 0.15 }, pairMinPool: 10 },
-  { id: 'hard', name: 'Hard', fromRound: 7, columns: [2], minPool: 10, maxPool: 25, kindWeights: { pair: 8 } },
-  { id: 'expert', name: 'Expert', fromRound: 11, columns: [3], minPool: 6, maxPool: 15, kindWeights: { pair: 3 } },
+  { id: 'easy', name: 'Easy', fromRound: 1, columns: [1], minPool: 60, maxPool: Infinity, kindWeights: { ability: 0, weak: 0.7, immune: 0.6, name: 0.7 } },
+  { id: 'medium', name: 'Medium', fromRound: 4, columns: [1, 2], minPool: 20, maxPool: 60, kindWeights: { pair: 14, ability: 0.15, weak4: 0.5, letter: 0.6, name: 0.6 }, pairMinPool: 10 },
+  { id: 'hard', name: 'Hard', fromRound: 7, columns: [2], minPool: 10, maxPool: 25, kindWeights: { pair: 11, weak4: 0.6, name: 0.7, immune: 0.7 } },
+  { id: 'expert', name: 'Expert', fromRound: 11, columns: [3], minPool: 6, maxPool: 15, kindWeights: { pair: 3, weak: 0.6, weak4: 0.5, name: 0.6 } },
 ]
 
 export const PARTY_CONFIG = {
@@ -75,6 +76,12 @@ export const PARTY_CONFIG = {
   tiersWithoutPerPlayerPool: ['expert'] as readonly TierId[],
   /** An ability only becomes a part when at least this many entries have it. */
   abilityMinPool: 20,
+  /** "Starts with S" only for letters at least this many entries start with (leaves out J, Q, U, X and Y). */
+  letterMinPool: 12,
+  /** "4× weak to" only for types at least this many entries are 4× weak to (leaves out the tiny ones). */
+  weak4MinPool: 10,
+  /** "10+ letter name". */
+  longNameLetters: 10,
   /** Size parts: "over 100 kg", "over 2 m", "under 0.5 m". */
   heavyOverKg: 100,
   tallOverM: 2,
