@@ -219,7 +219,7 @@ messages. On a `party_rooms` update where `game_no` changed, or status went back
 `last_event` (jsonb) says what just happened, for the banners:
 `{"kind":"lobby"}`, `{"kind":"start","round":1}`, `{"kind":"answer","round","player_id","pokemon_id"}`,
 `{"kind":"cleared","round","player_id","deck_no","exhausted","fails":0}` (`round` is the round that was cleared; `exhausted`: the pool ran out
-mid-lap), `{"kind":"round_over","round","player_id","deck_no","exhausted","fails"}` (the lap ended with `player_id`'s answer, or the pool
+mid-lap; a solo game's answer adds `"solo":true`), `{"kind":"round_over","round","player_id","deck_no","exhausted","fails"}` (the lap ended with `player_id`'s answer, or the pool
 ran out, but `fails` turns ran out in it), `{"kind":"timeout","round","turn_no","player_id","lives","out","deck_no","said","round_over"}`
 (`turn_no`: the turn that ran out; `round_over`: false mid-lap, when the round goes on in the same category, true when it was the lap's
 last turn), `{"kind":"gone","round","player_id","reason"}`, `{"kind":"win","round","player_id","pokemon_id","deck_no","cleared"}` (the last
@@ -249,7 +249,7 @@ doesn't match the player (or a player not in that room, or already gone where it
 | `party_join(p_code text, p_nickname text)` | service | same shape (nickname made unique: "Ash 2"); `no_room`, `bad_nickname`, `room_full` (8 present). Joining a game in progress watches (`seat` null) until the next game. |
 | `party_rejoin(p_player_id uuid, p_token text)` | service | `{ok, room_id, code, player_id, nickname, icon, status, server_time}` (no token); `bad_token`. Counts as a heartbeat. |
 | `party_settings(p_room_id, p_player_id, p_token, p_lives int, p_start_tier text, p_turn_time int = null)` | service | `{ok, room}` (`room`: the `party_rooms` row after the change; `p_turn_time` null keeps the room's); `not_host`, `not_lobby`, `bad_settings` (also a turn time other than 10, 15, 20, 30) |
-| `party_start(p_room_id, p_player_id, p_token, p_deck jsonb)` | service | `{ok, game_no, players}`; `not_host`, `not_lobby`, `too_few_players` (< 2 present), `bad_deck` |
+| `party_start(p_room_id, p_player_id, p_token, p_deck jsonb)` | service | `{ok, game_no, players}`; `not_host`, `not_lobby`, `too_few_players` (nobody present; one player alone starts a solo game), `bad_deck` |
 | `party_apply_answer(p_room_id, p_player_id, p_token, p_pokemon_id int, p_species int, p_pool_exhausted boolean = false)` | service | `{ok, result: 'passed', 'cleared', 'round_over' or 'win', round, turn_player_id, deadline, turn_no, room, answer}` (`room`: the `party_rooms` row after the answer; `answer`: the `party_answers` row it added); `not_playing`, `not_your_turn`, `already_used`, `bad_answer`, `not_yet`, `too_late` (see below) |
 | `party_record_miss(p_room_id, p_player_id, p_token, p_pokemon_id int, p_species int, p_why text, p_reason text)` | service | Display only: records a wrong guess for the room to see (writes `party_misses` and nothing else: no lives, turn, deadline, `last_event` or `last_activity`). `{ok, recorded: true, miss}` or `{ok, recorded: false, skipped: 'cap' / 'too_soon' / 'repeat'}` (3 per player per turn, 500 ms apart, one per Pokémon per turn); refusals `no_room`, `bad_token`, `bad_answer` (ids out of range, `why` not `part`/`used`, empty or over-long reason), `not_playing`, `not_your_turn`, `not_yet`, `too_late` (none of those is a wrong guess, and nothing is written; `too_late` does not time the turn out) |
 | `party_answer_context(p_room_id uuid)` | service | read only: `{status, game_no, round, category_no, turn_player_id, parts, used}` (`parts`: the current category, null if none; `used`: the pokemon ids said this round, since migration 20261201210000), or null for an unknown room. What checking an answer needs, in one read. |
@@ -293,6 +293,13 @@ cleared or over, so the tier keeps rising lap by lap.
 - **The last one standing must still answer** (migration 20261203000000): with one player left in the turn order the game goes
   on under the same rules, and a valid answer from them **wins**: `result: 'win'`, the room is `over` with them as `winner_id`
   and `last_event` kind `win` (the deck entry is marked as a completed lap would be).
+- **Solo** (migration 20261210180000): a game started by one player alone (`party__solo(room)`: exactly one player has a
+  seat; seats are only handed out by `party_start`, so a watcher who joins later or the player leaving never changes it). Every
+  answer completes the lap, so it is `result: 'cleared'` (never `win`), the deck entry is `cleared`, `last_event` is the
+  `cleared` event with `"solo":true`, and the next round starts after `party__solo_lead()` (2 s from the answer to Go, no
+  3, 2, 1: `party__begin_round`'s optional `p_lead` replaces the whole lead-in; `party.lead_seconds` still wins in tests;
+  `SOLO_CLEARED_MS` in `src/party/moments.ts` matches it). Timeouts are unchanged: a life lost and the usual pause and lead-in,
+  and on the last life the game is over with no winner. A group game that drops to one player is not solo.
 - **Too late:** an answer after `deadline + 300 ms` is refused with `too_late` and the turn is timed out in the same transaction (the
   reply carries the timeout event under `timeout`).
 - **Timeout** (`party_timeout`, the cron sweep, or a late answer): does nothing unless `now() > deadline + 300 ms` for the current turn

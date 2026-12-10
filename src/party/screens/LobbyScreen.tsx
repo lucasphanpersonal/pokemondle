@@ -85,10 +85,16 @@ export function LobbyScreen({ view, busy, error, onChangeSettings, onStart, onRe
               >
                 Start
               </button>
-              {blocked && (
+              {blocked ? (
                 <p id={reasonId} className="tx-9 leading-4 text-ds-frame">
                   {blocked}
                 </p>
+              ) : (
+                view.players.length === 1 && (
+                  <p className="tx-9 leading-4 text-ds-frame" data-testid="party-solo-hint">
+                    On your own? Start a solo run and play until you're out of lives, or wait for friends to join.
+                  </p>
+                )
               )}
             </>
           ) : (

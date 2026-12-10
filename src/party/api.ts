@@ -121,7 +121,7 @@ export function friendlyError(error: string): string {
     case 'room_full':
       return 'That room is full (8 players).'
     case 'too_few_players':
-      return 'You need at least 2 players to start.'
+      return 'Nobody is in the room to start the game.'
     case 'not_lobby':
       return 'The game has already started.'
     case 'not_host':

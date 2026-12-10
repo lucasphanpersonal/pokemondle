@@ -8,6 +8,8 @@ import {
   clearedFrame,
   clearedText,
   CLEARED_MS,
+  SOLO_CLEARED_MS,
+  soloScoreText,
   EARLY_WAIT_MS,
   SWELL_MS,
   hardestCleared,
@@ -210,6 +212,7 @@ describe('words', () => {
     expect(clearedText({ exhausted: false, fromTier: 'easy', toTier: 'easy' })).toEqual({ title: 'Round cleared!', detail: null })
     expect(clearedText({ exhausted: false, fromTier: 'medium', toTier: 'hard' })).toEqual({ title: 'Round cleared!', detail: 'Now: Hard' })
     expect(clearedText({ exhausted: true, fromTier: 'hard', toTier: 'hard' }).detail).toBe('No answers left!')
+    expect(clearedText({ exhausted: false, fromTier: 'easy', toTier: 'medium', solo: true })).toEqual({ title: 'Got it!', detail: 'Now: Medium' })
     expect(clearedText({ exhausted: false, fromTier: null, toTier: 'hard' }).detail).toBeNull()
   })
 
@@ -330,6 +333,20 @@ describe('momentReducer', () => {
     expect(momentEndsAt({ ...base, kind: 'timeout', startedAt: 0, eventAt: 0 })).toBe(TIMEUP_MS)
     expect(momentEndsAt({ ...base, kind: 'timeout', startedAt: 0, eventAt: 2000 })).toBe(2000 + TEXT_MIN_MS)
     expect(momentEndsAt({ ...base, kind: 'timeout', startedAt: 0, eventAt: null })).toBe(EARLY_WAIT_MS)
+  })
+
+  it('a solo answer\'s "Got it!" is short, and leaves at Go when that comes first', () => {
+    const end = { ...cleared(2), solo: true }
+    const m = { id: 1, kind: 'cleared' as const, startedAt: 0, eventAt: 0, end, early: null }
+    expect(momentEndsAt(m)).toBe(SOLO_CLEARED_MS)
+    expect(SOLO_CLEARED_MS).toBeLessThan(CLEARED_MS)
+    expect(momentEndsAt(m, 1800)).toBe(1800)
+  })
+
+  it('says how many Pokémon a solo run named', () => {
+    expect(soloScoreText({ nickname: 'Ash', answers: 7, isMe: true })).toBe('You named 7 Pokémon!')
+    expect(soloScoreText({ nickname: 'Ash', answers: 1, isMe: false })).toBe('Ash named 1 Pokémon!')
+    expect(soloScoreText({ nickname: 'Ash', answers: 0, isMe: true })).toBe("You didn't name any Pokémon this time.")
   })
 
   it("a time's up that ends the round stays as long as the server's pause; mid-lap and game over stay short", () => {

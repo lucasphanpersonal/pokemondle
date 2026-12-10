@@ -37,7 +37,7 @@ the 20 code letters go in, upper-cased, at most 4; pasting a code or a whole inv
 link (`/party/#KPZW`) fills the box and makes Join the red action instead. The **lobby** shows the code big, Copy invite
 link, the players in join order (starter sprite, name, host crown, online or away, a remove button for the host), the host's
 settings (starting lives 1 to 5, starting tier, turn time 10 / 15 / 20 / 30 s, default 20 s, the same for every turn
-whatever the tier; guests see them as a list) and Start (host only, from 2 players) and Leave. Both screens are
+whatever the tier; guests see them as a list) and Start (host only; alone it starts a solo run, with a line under Start saying so) and Leave. Both screens are
 presentational (`src/party/screens/`, driven by the view model in `src/party/types.ts`) and `usePartyController.ts` feeds them from the room connection. In the dev server, `?mock` swaps in a pretend room so the screens can be
 tried: `/party/?mock` (Host or Join make a room), `/party/?mock=lobby&players=8#KPZW` (straight to a lobby; also
 `&as=guest`, `&status=playing`, `&away=1`, `&error=...`, `&busy=1`, `&time=30`; see `src/party/mock.ts`). Production builds leave the
@@ -149,6 +149,21 @@ everyone a white Leave; guests see "Waiting for the host…". No share button or
 `&seconds=7&think=1500`, and `/party/?mock=over&players=8#KPZW` (also `&as=guest`, `&winner=me`, `&hardest=none`,
 `&end=gone`, `&end=none` for a game nobody won).
 
+**Solo** (migration 20261210180000): a host alone in the lobby can press Start. A game that started with exactly one
+seated player is a solo run (`party__solo` on the server, `isSoloGame` in `usePartyController.ts`; a group game that drops
+to one player is not solo, so the last one standing must still answer to win there). Every turn is the player's and every
+good answer completes the lap, so each answer is a new round and the tiers rise as usual. The gap between answers is short:
+the server starts the next turn 2 s after the answer (`party__solo_lead`) with no 3, 2, 1, and the screen shows "Got it!"
+with the answer for exactly that long (`SOLO_CLEARED_MS`, checked by `roundPause.test.ts`); the fanfare plays only when the
+tier changes (the answer's chime always does). The turn box says "Name … !", the answers list shows the whole run
+("Your answers: N"), and there is no answer queue. Running out of time costs a life with the usual time's up and 3, 2, 1;
+on the last life the game ends with no winner. The solo game over screen is one centred column: the player's sprite, "You
+named N Pokémon!", rounds played and this browser's best solo run (`soloBest.ts`,
+`localStorage['pokemondle:party-solo-best']`: "New best!" or "Your best: N"), then the time's up that ended it, the hardest
+category cleared, Play again and Leave (no results table). Someone who joins mid-run watches it and plays in the next game.
+Try it with `/party/?mock=game&players=1#KPZW` (also `&moment=cleared|tier`) and `/party/?mock=over&players=1#KPZW`
+(`&answers=0`, `&hardest=none`).
+
 **How the page connects to a room** (`src/party/`). Actions (host, join, rejoin, settings, start, answer, remove, leave,
 play again) are `POST`s to the `party` Edge Function (`api.ts`). The room's state comes from Supabase Realtime: when a
 room opens, `@supabase/supabase-js` is loaded with a dynamic import (`client.ts`, its own chunk, so the game's bundle
@@ -183,7 +198,7 @@ e2e/smoke.spec.ts             Playwright browser smoke test (load, guess, win, m
 e2e/party.spec.ts             Playwright smoke test of the Party page (noindex, header, Help, #CODE routing, code box, nickname check)
 e2e/live/                     two-player Party game against a local Supabase stack (playwright.party.config.ts, .github/workflows/party-e2e.yml)
 party/index.html              the Party page (second Vite entry, served at /party/, noindex)
-src/party/                    the Party page's app: main.tsx (entry), PartyApp.tsx (picks the screen), screens/ (StartScreen, LobbyScreen, GameScreen with CategoryCard, TurnTimer (the Voltorb timer) and RoundMoments (time's up, round cleared, round over), GameOverScreen), types.ts (lobby, game and game over view models and the PartyController the room connection implements), game.ts (the game screen's pure helpers: timer maths, rail, turn text, the lap's last turn; tested), moments.ts (time's up, the end of a round and the game over results: event mapping, shared Also fit seed, timelines, hardest category, and the answer that ended a round; tested), queue.ts (queued answers: up to 3 picked while others play, the first that still fits sent once when your turn starts; client-side, tested), burstArt.ts (the time's up pixel burst), sounds.ts (the game's sound effects), party.css (Party-only styles), codeInput.ts and nickname.ts (tested), mock.ts (dev-only pretend room), usePartyController.ts (maps the room connection to the screens), and the room connection: api.ts (Edge Function and RPC wrappers), client.ts (lazy supabase-js, snapshot, Realtime), state.ts (room reducer and selectors), optimistic.ts (the host's settings shown before the server confirms them; tested), resync.ts (the extra reads that catch what Realtime missed; tested), clock.ts (server clock offset), session.ts (the saved seat), useParty.ts (the hook), PartyHeader, PartyHelpModal, route.ts (the #CODE route and invite link, tested)
+src/party/                    the Party page's app: main.tsx (entry), PartyApp.tsx (picks the screen), screens/ (StartScreen, LobbyScreen, GameScreen with CategoryCard, TurnTimer (the Voltorb timer) and RoundMoments (time's up, round cleared, round over), GameOverScreen), types.ts (lobby, game and game over view models and the PartyController the room connection implements), game.ts (the game screen's pure helpers: timer maths, rail, turn text, the lap's last turn; tested), moments.ts (time's up, the end of a round and the game over results: event mapping, shared Also fit seed, timelines, hardest category, and the answer that ended a round; tested), queue.ts (queued answers: up to 3 picked while others play, the first that still fits sent once when your turn starts; client-side, tested), soloBest.ts (the best solo run on this browser; tested), burstArt.ts (the time's up pixel burst), sounds.ts (the game's sound effects), party.css (Party-only styles), codeInput.ts and nickname.ts (tested), mock.ts (dev-only pretend room), usePartyController.ts (maps the room connection to the screens), and the room connection: api.ts (Edge Function and RPC wrappers), client.ts (lazy supabase-js, snapshot, Realtime), state.ts (room reducer and selectors), optimistic.ts (the host's settings shown before the server confirms them; tested), resync.ts (the extra reads that catch what Realtime missed; tested), clock.ts (server clock offset), session.ts (the saved seat), useParty.ts (the hook), PartyHeader, PartyHelpModal, route.ts (the #CODE route and invite link, tested)
 scripts/fetchPokemonData.ts   builds the local Pokémon dataset from PokéAPI
 scripts/makeIcons.ts          builds the tab icon, home-screen icons and manifest icons from the pixel Poké Ball
 scripts/icons/pokeball.txt    the hand-drawn Poké Ball (16x16 and 32x32 grids, one letter per colour); its 16x16 grid is also drawn in-game, at 1x, by CaptureScene and PixelBall (the board's guess count)

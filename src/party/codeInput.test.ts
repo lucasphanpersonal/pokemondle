@@ -71,8 +71,9 @@ describe('nicknames', () => {
 
 describe('lobby helpers', () => {
   const player = { id: 'a', nickname: 'Ash', icon: 1, online: true }
-  it('blocks Start until 2 players are in the lobby', () => {
-    expect(startBlockedReason({ status: 'lobby', players: [player] })).toBe('Waiting for 1 more player to join.')
+  it('lets the host start alone (a solo run) or with friends, only in the lobby', () => {
+    expect(startBlockedReason({ status: 'lobby', players: [player] })).toBeNull()
+    expect(startBlockedReason({ status: 'lobby', players: [] })).toBe('Waiting for 1 more player to join.')
     expect(startBlockedReason({ status: 'lobby', players: [player, { ...player, id: 'b' }] })).toBeNull()
     expect(startBlockedReason({ status: 'playing', players: [player, { ...player, id: 'b' }] })).not.toBeNull()
   })

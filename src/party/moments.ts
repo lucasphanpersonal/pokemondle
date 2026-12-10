@@ -35,6 +35,11 @@ export const TIMEUP_ROUND_MS = 6500
  * waits exactly as long before the next round's 3, 2, 1 (party__moment_pause('round_end'); roundPause.test.ts).
  */
 export const CLEARED_MS = 5500
+/**
+ * A solo game's answer ("Got it!") stays up 2 s, then the next category opens with no 3, 2, 1: the server starts its
+ * turn exactly that long after the answer (party__solo_lead(); roundPause.test.ts keeps the two equal).
+ */
+export const SOLO_CLEARED_MS = 2000
 /** Voltorb swells for this long before it bursts (it never blinks). */
 export const SWELL_MS = 300
 /** Each frame of the burst (BURST_FRAMES of them, drawn in burstArt.ts). */
@@ -135,6 +140,7 @@ export function toRoundEnd(event: RoomEvent | null | undefined, src: RoundEndSou
       answers,
       fromTier: categoryOf(event.deck_no)?.tier ?? null,
       toTier: src.currentTier,
+      ...(event.solo === true ? { solo: true } : {}),
     }
   }
   if (event.kind === 'round_over') {
@@ -188,12 +194,15 @@ export function timeUpText(end: Pick<TimeoutEnd, 'nickname' | 'out' | 'playerId'
   return end.roundOver && !end.gameOver ? `${base} Round over.` : base
 }
 
-/** The round cleared banner: its headline, and the new tier's name when it changed ("Now: Hard"). */
-export function clearedText(end: Pick<ClearedEnd, 'exhausted' | 'fromTier' | 'toTier'>): { title: string; detail: string | null } {
+/**
+ * The round cleared banner: its headline, and the new tier's name when it changed ("Now: Hard"). A solo answer reads
+ * "Got it!" (every answer clears a round there, so "Round cleared!" would be noise).
+ */
+export function clearedText(end: Pick<ClearedEnd, 'exhausted' | 'fromTier' | 'toTier' | 'solo'>): { title: string; detail: string | null } {
   const changed = end.fromTier !== null && end.fromTier !== end.toTier
   const tierWords = changed ? `Now: ${PARTY_TIERS.find((t) => t.id === end.toTier)?.name ?? end.toTier}` : null
   const ran = end.exhausted ? 'No answers left!' : null
-  return { title: 'Round cleared!', detail: [ran, tierWords].filter(Boolean).join(' ') || null }
+  return { title: end.solo ? 'Got it!' : 'Round cleared!', detail: [ran, tierWords].filter(Boolean).join(' ') || null }
 }
 
 /**
@@ -311,7 +320,7 @@ export const MOMENT_MIN_MS = 1000
  */
 export function momentEndsAt(m: ActiveMoment, countAt?: number | null): number {
   let end: number
-  if (m.kind !== 'timeout') end = m.startedAt + CLEARED_MS
+  if (m.kind !== 'timeout') end = m.startedAt + (m.end?.kind === 'cleared' && m.end.solo ? SOLO_CLEARED_MS : CLEARED_MS)
   else if (m.eventAt === null) end = m.startedAt + EARLY_WAIT_MS
   else {
     const roundEnded = m.end?.kind === 'timeout' && m.end.roundOver && !m.end.gameOver
@@ -440,4 +449,11 @@ export function winningAnswerText(
 export function winnerText(winner: GameOverView['winner'], meId: string): string {
   if (!winner) return 'No winner this time.'
   return winner.id === meId ? 'You win!' : `${winner.nickname} wins!`
+}
+
+/** A solo game's headline on the game over screen: how many Pokémon the player named ("You named 7 Pokémon!"). */
+export function soloScoreText(player: Pick<ResultPlayer, 'nickname' | 'answers' | 'isMe'>): string {
+  const who = player.isMe ? 'You' : player.nickname
+  if (player.answers === 0) return `${who} didn't name any Pokémon this time.`
+  return `${who} named ${player.answers} Pokémon!`
 }
