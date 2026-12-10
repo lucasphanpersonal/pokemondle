@@ -121,11 +121,8 @@ export interface TurnText {
 /**
  * The turn's words: "Your turn! Name a Fire type, Stage 2!", or "Misty's turn: a Fire type, Stage 2." and "Misty is
  * thinking…". When only the player on turn is left they still have to answer to win: "Last one in! Name a Fire type,
- * Stage 2 to win!" / "Misty needs a Fire type, Stage 2 to win."
- */
-/**
- * The turn box's words. `veiled` (the 3-2-1 lead-in before a round's first turn): the category stays secret until Go, so
- * the words only say who goes first.
+ * Stage 2 to win!" / "Misty needs a Fire type, Stage 2 to win." `veiled` (the 3-2-1 lead-in before a round's first
+ * turn): the category stays secret until Go, so the words only say who goes first.
  */
 export function turnText(
   view: Pick<GameView, 'players' | 'turnPlayerId' | 'meId' | 'category' | 'chainLetter'>,
