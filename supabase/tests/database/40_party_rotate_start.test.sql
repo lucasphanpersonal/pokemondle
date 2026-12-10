@@ -138,10 +138,13 @@ create temp table r6 as select pg_temp.mkroom(array['Wally', 'Norman', 'Steven']
 create temp table g1 as select (pg_temp.room((select id from r6))).round_starter as first1,
   (pg_temp.room((select id from r6))).host_id as h;
 select is((pg_temp.room((select id from r6))).game_first_starter, (select first1 from g1), 'the game remembers who started round 1');
--- End the game: two players run out of their last life.
+-- End the game: all three run out of their last life (the last one standing must still answer, and doesn't).
 update public.party_players set lives = 1 where room_id = (select id from r6);
 select pg_temp.expire((select id from r6));
 select public.party_timeout((select id from r6));
+select pg_temp.expire((select id from r6));
+select public.party_timeout((select id from r6));
+select is((pg_temp.room((select id from r6))).status, 'playing', 'one left: still playing');
 select pg_temp.expire((select id from r6));
 select public.party_timeout((select id from r6));
 select is((pg_temp.room((select id from r6))).status, 'over', 'game over');

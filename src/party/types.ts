@@ -271,6 +271,11 @@ export interface GameOverView {
   rounds: number
   /** The time's up that ended the game, shown once more at the top of the screen, or null. */
   finalTimeout: TimeoutEnd | null
+  /**
+   * The answer that won the game: the last player standing must still answer to win, so this is their answer and the
+   * category it was for. Null when the game ended another way (nobody left) or the rows haven't arrived.
+   */
+  winningAnswer: { category: Category; pokemonId: number; playerId: string; nickname: string } | null
 }
 
 /** The reply to an answer: accepted, or refused with a reason in words ("Too late!", "Vulpix was already said"). */

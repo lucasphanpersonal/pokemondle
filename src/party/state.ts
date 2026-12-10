@@ -36,6 +36,8 @@ export type RoomEvent =
       winner_id?: string
     }
   | { kind: 'gone'; round: number; player_id: string; reason: string; over?: boolean; winner_id?: string }
+  /** The last player standing answered and won (migration 20261203000000): always ends the game. */
+  | { kind: 'win'; round: number; player_id: string; pokemon_id: number; deck_no: number; cleared?: boolean; over?: boolean; winner_id?: string }
 
 export interface RoomRow {
   id: string
@@ -280,16 +282,17 @@ export function partyReducer(state: PartyState, action: PartyAction): PartyState
  * The deck isn't in Realtime, so a category's result ('cleared' / 'failed', for the game over screen's hardest category)
  * is taken from the room's last_event, which names the deck entry; the SQL writes the same result in that transaction.
  * A timeout marks it failed at once, even mid-lap (a lap with a failure can't be cleared any more), as does round_over.
+ * A win (the last player standing answered) says which in its `cleared` flag.
  */
 function markResult(state: PartyState): PartyState {
   const room = state.room
   const ev = room?.last_event
-  if (!room || !ev || (ev.kind !== 'cleared' && ev.kind !== 'timeout' && ev.kind !== 'round_over') || typeof ev.deck_no !== 'number') {
+  if (!room || !ev || (ev.kind !== 'cleared' && ev.kind !== 'timeout' && ev.kind !== 'round_over' && ev.kind !== 'win') || typeof ev.deck_no !== 'number') {
     return state
   }
   const key = categoryKey({ game_no: room.game_no, deck_no: ev.deck_no })
   const row = state.categories[key]
-  const result = ev.kind === 'cleared' ? 'cleared' : 'failed'
+  const result = ev.kind === 'cleared' || (ev.kind === 'win' && ev.cleared === true) ? 'cleared' : 'failed'
   if (!row || row.result === result) return state
   return { ...state, categories: { ...state.categories, [key]: { ...row, result } } }
 }

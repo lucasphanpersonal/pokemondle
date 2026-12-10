@@ -1,16 +1,17 @@
 import { useState, type RefObject } from 'react'
 import { ResultMark } from '../../components/ResultMark.tsx'
 import { SpriteImg } from '../../components/SpriteImg.tsx'
-import { iconSources } from '../../lib/pokedex.ts'
+import { iconSources, POKEDEX_BY_ID } from '../../lib/pokedex.ts'
 import { tierName } from '../game.ts'
-import { winnerText } from '../moments.ts'
+import { winnerText, winningAnswerText } from '../moments.ts'
 import type { GameOverView, ResultPlayer } from '../types.ts'
 import { CategoryChips } from './CategoryCard.tsx'
 import { Crown } from './LobbyScreen.tsx'
 import { TimeUpPanel } from './RoundMoments.tsx'
 
 /**
- * The game over screen: the winner's sprite and name, the time's up that ended the game (once more, if it ended that
+ * The game over screen: the winner's sprite and name (and the answer that won it: the last player standing must still
+ * answer to win), the time's up that ended the game (once more, if it ended that
  * way: just its text and "Also fit", no Voltorb or burst art, which would sit there frozen), a table of answers given
  * and lives lost per player, the hardest category anyone cleared, then red Play again (host only; the room goes back
  * to the lobby, where Start deals a new game) and white Leave. Guests see "Waiting for the host…" instead of Play again.
@@ -59,6 +60,12 @@ export function GameOverScreen({ view, busy, error, onPlayAgain, onLeave, headin
             {view.rounds} {view.rounds === 1 ? 'round' : 'rounds'} played
           </p>
         </div>
+        {view.winningAnswer && (
+          <div className="flex flex-col items-center gap-2" data-testid="party-winning-answer">
+            <p className="[overflow-wrap:anywhere]">{winningAnswerText(view.winningAnswer, view.meId, POKEDEX_BY_ID)}</p>
+            <CategoryChips category={view.winningAnswer.category} label="Winning category" />
+          </div>
+        )}
       </section>
 
       {view.finalTimeout && (

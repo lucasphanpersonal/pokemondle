@@ -26,6 +26,7 @@ import {
   timeoutKey,
   toRoundEnd,
   winnerText,
+  winningAnswerText,
   type MomentState,
   type RoundEndSource,
 } from './moments.ts'
@@ -216,6 +217,13 @@ describe('words', () => {
     expect(winnerText({ id: 'b', nickname: 'Brock', icon: 4 }, 'a')).toBe('Brock wins!')
     expect(winnerText({ id: 'a', nickname: 'Ash', icon: 1 }, 'a')).toBe('You win!')
     expect(winnerText(null, 'a')).toBe('No winner this time.')
+  })
+
+  it('names the winning answer', () => {
+    const byId = new Map([[6, { name: 'Charizard' }]])
+    expect(winningAnswerText({ pokemonId: 6, playerId: 'b', nickname: 'Brock' }, 'a', byId)).toBe('Brock won with Charizard!')
+    expect(winningAnswerText({ pokemonId: 6, playerId: 'a', nickname: 'Ash' }, 'a', byId)).toBe('You won with Charizard!')
+    expect(winningAnswerText({ pokemonId: 99999, playerId: 'a', nickname: 'Ash' }, 'a', byId)).toBe('You won with #99999!')
   })
 })
 

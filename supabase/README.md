@@ -209,7 +209,7 @@ Realtime: `party_rooms`, `party_players`, `party_answers` and `party_misses` are
 is not (migration 20261128160000): `party_start` inserts the whole deck at once, and Realtime would send one message per row
 to every player (480 at once for a 60-entry deck and 8 players, against the free plan's 100 per second). Read a game's deck
 with a select when the room row shows a running game whose deck you lack, and take a category's `result` from the room's
-`last_event` (`cleared` / `round_over` / `timeout` name its `deck_no`; the SQL writes `result` in the same transaction: `failed` as
+`last_event` (`cleared` / `round_over` / `timeout` / `win` name its `deck_no`; the SQL writes `result` in the same transaction: `failed` as
 soon as a turn in the round runs out, since the lap can't be cleared any more). Subscribe with
 `filter: 'id=eq.<room>'` on `party_rooms` and `filter: 'room_id=eq.<room>'` on the others. Inserts and updates carry the whole row. Deletes under RLS carry only
 the primary key and can't be filtered, so the functions never delete these rows during play (leaving marks a player gone, a new game
@@ -222,8 +222,10 @@ messages. On a `party_rooms` update where `game_no` changed, or status went back
 mid-lap), `{"kind":"round_over","round","player_id","deck_no","exhausted","fails"}` (the lap ended with `player_id`'s answer, or the pool
 ran out, but `fails` turns ran out in it), `{"kind":"timeout","round","turn_no","player_id","lives","out","deck_no","said","round_over"}`
 (`turn_no`: the turn that ran out; `round_over`: false mid-lap, when the round goes on in the same category, true when it was the lap's
-last turn), `{"kind":"gone","round","player_id","reason"}`. When the event ended the game it also has `"over":true,"winner_id"` (a
-timeout then has `round_over` true). "Also fit" when a timeout ends the round: the category is the `party_categories` row
+last turn), `{"kind":"gone","round","player_id","reason"}`, `{"kind":"win","round","player_id","pokemon_id","deck_no","cleared"}` (the last
+player standing answered and won; `cleared`: nobody failed in that lap, so its category counts as cleared; migration
+20261203000000). When the event ended the game it also has `"over":true,"winner_id"` (a `win` always does; a timeout ends the game
+only when nobody is left, with `winner_id` null and `round_over` true). "Also fit" when a timeout ends the round: the category is the `party_categories` row
 with that `deck_no`, the used answers are the `said` pokemon ids (that round's `party_answers`, oldest first; added by migration
 `20261128140000_party_timeout_said.sql` so every screen excludes the same answers whatever reached it). Events written before
 migration 20261201120000 have no `turn_no` / `round_over`; every timeout ended the round then.
@@ -248,7 +250,7 @@ doesn't match the player (or a player not in that room, or already gone where it
 | `party_rejoin(p_player_id uuid, p_token text)` | service | `{ok, room_id, code, player_id, nickname, icon, status, server_time}` (no token); `bad_token`. Counts as a heartbeat. |
 | `party_settings(p_room_id, p_player_id, p_token, p_lives int, p_start_tier text, p_turn_time int = null)` | service | `{ok, room}` (`room`: the `party_rooms` row after the change; `p_turn_time` null keeps the room's); `not_host`, `not_lobby`, `bad_settings` (also a turn time other than 10, 15, 20, 30) |
 | `party_start(p_room_id, p_player_id, p_token, p_deck jsonb)` | service | `{ok, game_no, players}`; `not_host`, `not_lobby`, `too_few_players` (< 2 present), `bad_deck` |
-| `party_apply_answer(p_room_id, p_player_id, p_token, p_pokemon_id int, p_species int, p_pool_exhausted boolean = false)` | service | `{ok, result: 'passed', 'cleared' or 'round_over', round, turn_player_id, deadline, turn_no, room, answer}` (`room`: the `party_rooms` row after the answer; `answer`: the `party_answers` row it added); `not_playing`, `not_your_turn`, `already_used`, `bad_answer`, `not_yet`, `too_late` (see below) |
+| `party_apply_answer(p_room_id, p_player_id, p_token, p_pokemon_id int, p_species int, p_pool_exhausted boolean = false)` | service | `{ok, result: 'passed', 'cleared', 'round_over' or 'win', round, turn_player_id, deadline, turn_no, room, answer}` (`room`: the `party_rooms` row after the answer; `answer`: the `party_answers` row it added); `not_playing`, `not_your_turn`, `already_used`, `bad_answer`, `not_yet`, `too_late` (see below) |
 | `party_record_miss(p_room_id, p_player_id, p_token, p_pokemon_id int, p_species int, p_why text, p_reason text)` | service | Display only: records a wrong guess for the room to see (writes `party_misses` and nothing else: no lives, turn, deadline, `last_event` or `last_activity`). `{ok, recorded: true, miss}` or `{ok, recorded: false, skipped: 'cap' / 'too_soon' / 'repeat'}` (3 per player per turn, 500 ms apart, one per Pokémon per turn); refusals `no_room`, `bad_token`, `bad_answer` (ids out of range, `why` not `part`/`used`, empty or over-long reason), `not_playing`, `not_your_turn`, `not_yet`, `too_late` (none of those is a wrong guess, and nothing is written; `too_late` does not time the turn out) |
 | `party_answer_context(p_room_id uuid)` | service | read only: `{status, game_no, round, category_no, turn_player_id, parts, used}` (`parts`: the current category, null if none; `used`: the pokemon ids said this round, since migration 20261201210000), or null for an unknown room. What checking an answer needs, in one read. |
 | `party_leave(p_room_id, p_player_id, p_token)` | service | `{ok}`; `bad_token` |
@@ -288,17 +290,21 @@ cleared or over, so the tier keeps rising lap by lap.
   deck entry) starts with the next living player in seat order after the previous round's starter (`round_starter`; not the answerer),
   whatever happened in the lap. It is **cleared** when no turn ran out in it (`round_fails` = 0), else
   **over** (`round_over`; deck entry `failed`).
+- **The last one standing must still answer** (migration 20261203000000): with one player left in the turn order the game goes
+  on under the same rules, and a valid answer from them **wins**: `result: 'win'`, the room is `over` with them as `winner_id`
+  and `last_event` kind `win` (the deck entry is marked as a completed lap would be).
 - **Too late:** an answer after `deadline + 300 ms` is refused with `too_late` and the turn is timed out in the same transaction (the
   reply carries the timeout event under `timeout`).
 - **Timeout** (`party_timeout`, the cron sweep, or a late answer): does nothing unless `now() > deadline + 300 ms` for the current turn
   (and `p_turn_no` matches, if given), so it acts once per turn however many clients call it (the next turn has a new deadline and
   `turn_no`). The turn player loses a life (out at 0), the turn counts as theirs (`round_turns`, `round_fails` + 1) and the deck entry
-  is marked `failed`. With one player (or none) left in the turn order the game is `over` at once (even mid-lap) and `winner_id` is that
-  player. Otherwise, if everyone in the turn order has had their turn, the round is over and the next round (the next deck entry)
+  is marked `failed`. With nobody left in the turn order (the last one standing ran out on their last life) the game is `over`
+  with no winner (`winner_id` null). With one player left the game goes on: they must still answer to win (above). Otherwise, if everyone in the turn order has had their turn, the round is over and the next round (the next deck entry)
   starts the same way (next living seat after `round_starter`, not the failed player); if not, the round goes on: the next player in the turn order gets a
   fresh turn in the **same category**. A player who went out or left mid-lap is no longer in the turn order, so they are skipped.
 - **Gone:** leaving, being removed, or no heartbeat for 60 s (cron) takes a player out of the turn order for the rest of the game; they
-  keep their lives for the result screen. If it was their turn, that counts as a timeout. A dropped player whose heartbeat returns is
+  keep their lives for the result screen. If it was their turn, that counts as a timeout. A player leaving never ends the game by
+  itself: if one player is left, they are on turn and must answer to win. A dropped player whose heartbeat returns is
   present again in the lobby, while watching, or after the game, but not back in a running game's turn order. When the host is gone
   the host passes to the longest-joined present player.
 - **Play again:** everyone still present is reset (lives, out, answers, seat) and the room goes back to the lobby; the next start uses
@@ -388,7 +394,7 @@ Actions (`auth` = `room_id`, `player_id`, `token` as returned by create or join)
 | `rejoin` | `player_id`, `token` | `{ok, room_id, code, player_id, nickname, icon, status}` (no token); counts as a heartbeat | `401 bad_token` |
 | `settings` | auth, `lives`, `start_tier`, optional `turn_time` (left out: unchanged) | `{ok, room}` (the room row after the change) | `403 not_host`, `409 not_lobby`, `bad_settings` |
 | `start` | auth | `{ok, game_no, players}`; deals the deck (seeded random, sized for the players present, from the room's `start_tier`) | `401 bad_token`, `403 not_host`, `404 no_room`, `409 not_lobby`, `409 too_few_players` |
-| `answer` | auth, `pokemon_id` | `{ok, result: 'passed', 'cleared' or 'round_over', round, turn_player_id, deadline, turn_no, room, answer}` (see below) | see below |
+| `answer` | auth, `pokemon_id` | `{ok, result: 'passed', 'cleared', 'round_over' or 'win', round, turn_player_id, deadline, turn_no, room, answer}` (see below) | see below |
 | `miss` | auth, `pokemon_id` | a guess the page judged wrong, sent so the room sees it (display only, never played): `{ok, recorded, miss?}` from `party_record_miss` | `400 bad_answer` (not in the dataset), `403 not_your_turn`, `409 not_playing`, `409 not_wrong` (it fits: nothing happens), and `party_record_miss`'s refusals (`too_late`, `not_yet`, `bad_token`) |
 | `remove` | auth, `target_id` | `{ok}` | `403 not_host`, `404 no_player` (unknown, self, or already gone) |
 | `leave` | auth | `{ok}`; the token stops working | `401 bad_token` |
@@ -402,7 +408,7 @@ first.
   `why: "used"` means that exact Pokémon (form) was already said this round.
 - A valid answer is passed to `party_apply_answer`, and its result is returned: `result: 'passed'` (next player's turn, new `deadline`) or
   `'cleared'` (a full lap with no failure, or the pool ran out: next round) or `'round_over'` (the same, but a turn ran out in that
-  lap), with `room` (the room row after it) and `answer` (the
+  lap) or `'win'` (the last player standing answered: the game is over and they won), with `room` (the room row after it) and `answer` (the
   answer row): the page applies them at once, and Realtime brings the same rows to everyone a moment later. The function makes
   one read (`party_answer_context`) and, for a fitting answer, one write; a wrong answer costs the read only.
 - `409 too_late`: the answer arrived after `deadline + 300 ms`. The turn is timed out in the same transaction; the reply carries

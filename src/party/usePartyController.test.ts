@@ -175,5 +175,13 @@ describe('toGameOverView', () => {
     const view = toGameOverView('KPZW', stateOf(gone, players, deck, []), 'b')!
     expect(view.isHost).toBe(false)
     expect(view.finalTimeout).toBeNull()
+    expect(view.winningAnswer).toBeNull()
+  })
+
+  it('shows the answer that won it when the last player standing answered', () => {
+    const won = { ...over, last_event: { kind: 'win' as const, round: 9, player_id: 'b', pokemon_id: 6, deck_no: 7, cleared: true, over: true, winner_id: 'b' } }
+    const view = toGameOverView('KPZW', stateOf(won, players, deck, []), 'a')!
+    expect(view.winningAnswer).toEqual({ category: deck[1].parts, pokemonId: 6, playerId: 'b', nickname: 'B' })
+    expect(view.finalTimeout).toBeNull()
   })
 })

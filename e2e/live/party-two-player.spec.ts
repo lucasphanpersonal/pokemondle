@@ -15,7 +15,8 @@ import type { Pokemon } from '../../src/types/pokemon.ts'
  * forced 5 s timer. A turn that runs out costs a life but no longer ends the round (the full-lap rule):
  * Round 2: the first player runs out (no "Also fit", same category), the second answers: round over, new category.
  * Round 3: the first answers, the second runs out on the lap's last turn: "Round over." and the same three "Also fit"
- * on every screen. Round 4: the first player, down to one life, runs out and is out mid-lap, so the other wins at once.
+ * on every screen. Round 4: the first player, down to one life, runs out and is out mid-lap; the other is the last one
+ * standing but must still answer, and wins with that answer.
  * Then the host taps Play again.
  *
  * Short timers are forced by editing the dealt deck in the local database with psql (PARTY_DB_URL, the stack's own
@@ -368,14 +369,27 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
   expect(round4.category_no).not.toBe(round3.category_no)
 
   // ---- Round 4: p1 is down to their last life and runs out on the lap's first turn: they are out, and p2 is the last
-  // one standing, so the game ends at once (mid-lap).
+  // one standing. The game does NOT end yet: p2 must still answer (same category, their turn of the lap) to win.
   psql(`update public.party_players set lives = 1 where id = '${p1}'`)
+  const lastOne = await waitRoom(roomId, (r) => r.last_event?.kind === 'timeout' && r.last_event.round === 4, 'round 4: p1 is out', 25_000)
+  expect(lastOne.status).toBe('playing')
+  expect(lastOne.last_event?.out).toBe(true)
+  expect(lastOne.turn_player_id).toBe(p2)
+  expect(lastOne.category_no).toBe(round4.category_no)
+  await expect(pageOf(p2).getByTestId('party-prompt')).toContainText('Last one in!', { timeout: 10_000 })
+  await expect(pageOf(p1).getByTestId('party-prompt')).toContainText(`${nameOf(p2)} needs`, { timeout: 10_000 })
+  const used4 = await usedIds(lastOne)
+  const winning = fittingEntries(await categoryOf(lastOne), DATASET).find((p) => TYPEABLE.has(p) && !used4.has(p.id))!
+  await say(pageOf(p2), winning)
   const over = await waitRoom(roomId, (r) => r.status === 'over', 'game over', 25_000)
   expect(over.winner_id).toBe(p2)
   expect(over.round).toBe(4)
+  expect(over.last_event?.kind).toBe('win')
   for (const p of [host.page, guest.page]) await expect(p.locator('[data-screen=over]')).toBeVisible({ timeout: 15_000 })
   await expect(pageOf(p2).getByTestId('party-winner')).toContainText('You win!')
   await expect(pageOf(p1).getByTestId('party-winner')).toContainText(`${nameOf(p2)} wins!`)
+  await expect(pageOf(p2).getByTestId('party-winning-answer')).toContainText(`You won with ${winning.name}!`)
+  await expect(pageOf(p1).getByTestId('party-winning-answer')).toContainText(`${nameOf(p2)} won with ${winning.name}!`)
   await expect(host.page.getByTestId('party-results').locator('tbody tr')).toHaveCount(2)
 
   // ---- Play again: both are back in the lobby of the same room.

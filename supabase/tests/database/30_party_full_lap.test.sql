@@ -98,16 +98,33 @@ select is((pg_temp.room((select id from r))).round, 4, 'round 4');
 select is((pg_temp.room((select id from r))).category_no, 4, 'a new category');
 select is(pg_temp.turn((select id from r)), (select b from s), 'b, the next living seat after round 3''s starter d, starts');
 
--- Round 4: b answers, then d (one life left) goes out: the last player standing wins at once.
+-- Round 4: b answers, then d (one life left) goes out: b is the last one standing. The lap is done (b already played),
+-- so round 5 starts with a new category, and b must still answer it to win (migration 20261203000000).
 select is((pg_temp.ans((select id from r), (select b from s), 6)->>'result'), 'passed', 'b answers');
 update public.party_players set lives = 1 where id = (select d from s);
 select pg_temp.expire((select id from r));
 create temp table e5 as select public.party_timeout((select id from r)) as j;
-select is(((select j from e5)->>'over')::boolean, true, 'one player left: the game ends');
+select is(((select j from e5)->>'over'), null, 'one player left: no game over yet');
+select is(((select j from e5)->>'round_over')::boolean, true, 'd''s turn ended the lap');
+select is((pg_temp.room((select id from r))).status, 'playing', 'still playing');
+select is((pg_temp.room((select id from r))).round, 5, 'round 5');
+select is(pg_temp.turn((select id from r)), (select b from s), 'b plays round 5');
+-- b runs out with lives to spare: a life lost, a new round, still playing.
+select pg_temp.expire((select id from r));
+create temp table e5b as select public.party_timeout((select id from r)) as j;
+select is(((select j from e5b)->>'over'), null, 'the last one standing running out with lives left: the game goes on');
+select is((pg_temp.room((select id from r))).round, 6, 'round 6 for b alone');
+select is(pg_temp.turn((select id from r)), (select b from s), 'b again');
+create temp table e5c as select pg_temp.ans((select id from r), (select b from s), 7) as j;
+select is(((select j from e5c)->>'result'), 'win', 'b answers: win');
 select is((pg_temp.room((select id from r))).status, 'over', 'game over');
 select is((pg_temp.room((select id from r))).winner_id, (select b from s), 'b wins');
+select is((pg_temp.room((select id from r))).last_event->>'cleared', 'true', 'the winning lap had no failure');
+select is((select result from public.party_categories where room_id = (select id from r) and deck_no = 6), 'cleared',
+  'the winning category counts as cleared');
 
--- Last one standing mid-lap: three players, the second goes out with the third still to play.
+-- Last one standing mid-lap: three players, the second goes out with the third still to play. The third must still
+-- answer, in the same category; running out on their last life too leaves nobody: no winner.
 create temp table r2 as select pg_temp.mkroom(array['Ethan', 'Lyra', 'Silver']) as id;
 create temp table s2 as select pg_temp.at_seat((select id from r2), 0) as a, pg_temp.at_seat((select id from r2), 1) as b,
   pg_temp.at_seat((select id from r2), 2) as c;
@@ -117,8 +134,51 @@ select is((public.party_timeout((select id from r2))->>'over'), null, 'a goes ou
 select is(pg_temp.turn((select id from r2)), (select b from s2), 'b plays next');
 select pg_temp.expire((select id from r2));
 create temp table e6 as select public.party_timeout((select id from r2)) as j;
-select is(((select j from e6)->>'over')::boolean, true, 'b goes out mid-lap: c is the last one standing');
-select is((pg_temp.room((select id from r2))).winner_id, (select c from s2), 'c wins without playing their turn');
+select is(((select j from e6)->>'over'), null, 'b goes out mid-lap: c is the last one standing, but must still play');
+select is(((select j from e6)->>'round_over')::boolean, false, 'c still has their turn in this lap');
+select is(pg_temp.turn((select id from r2)), (select c from s2), 'c on turn');
+select is((pg_temp.room((select id from r2))).category_no, 1, 'in the same category');
+update public.party_players set lives = 1 where id = (select c from s2);
+select pg_temp.expire((select id from r2));
+create temp table e6b as select public.party_timeout((select id from r2)) as j;
+select is(((select j from e6b)->>'over')::boolean, true, 'c runs out on their last life: game over');
+select is((pg_temp.room((select id from r2))).status, 'over', 'over');
+select is((pg_temp.room((select id from r2))).winner_id, null::uuid, 'nobody left: no winner');
+
+-- A win in a lap that had a failure: the category is failed and the event says cleared = false. Also a win sent with
+-- the pool exhausted is still a win, and a too-late answer from the last one standing is a timeout (no winner on their
+-- last life).
+create temp table r2c as select pg_temp.mkroom(array['Calem', 'Serena']) as id;
+create temp table s2c as select pg_temp.at_seat((select id from r2c), 0) as a, pg_temp.at_seat((select id from r2c), 1) as b;
+update public.party_players set lives = 1 where id = (select a from s2c);
+select pg_temp.expire((select id from r2c));
+select is((public.party_timeout((select id from r2c))->>'out')::boolean, true, 'a goes out on the lap''s first turn');
+create temp table e7w as select pg_temp.ans((select id from r2c), (select b from s2c), 3, true) as j;
+select is(((select j from e7w)->>'result'), 'win', 'b wins (pool exhausted flag or not)');
+select is((pg_temp.room((select id from r2c))).last_event->>'cleared', 'false', 'the winning lap had a failure');
+select is((select result from public.party_categories where room_id = (select id from r2c) and deck_no = 1), 'failed',
+  'so its category is failed');
+
+create temp table r2d as select pg_temp.mkroom(array['Shauna', 'Tierno']) as id;
+create temp table s2d as select pg_temp.at_seat((select id from r2d), 0) as a, pg_temp.at_seat((select id from r2d), 1) as b;
+update public.party_players set lives = 1 where room_id = (select id from r2d);
+select pg_temp.expire((select id from r2d));
+select public.party_timeout((select id from r2d));
+select pg_temp.expire((select id from r2d));
+create temp table e7t as select pg_temp.ans((select id from r2d), (select b from s2d), 4) as j;
+select is(((select j from e7t)->>'error'), 'too_late', 'the last one standing answers too late');
+select is(((select j from e7t)->'timeout'->>'over')::boolean, true, 'on their last life: game over');
+select is((pg_temp.room((select id from r2d))).winner_id, null::uuid, 'no winner');
+
+-- A player leaving off-turn so one is left doesn't end the game either: the one on turn must answer.
+create temp table r2b as select pg_temp.mkroom(array['Hilbert', 'Bianca']) as id;
+create temp table s2b as select pg_temp.turn((select id from r2b)) as on_turn,
+  (select id from public.party_players where room_id = (select id from r2b) and id <> pg_temp.turn((select id from r2b))) as other;
+select is((public.party_leave((select id from r2b), (select other from s2b), pg_temp.tok((select other from s2b)))->>'ok')::boolean, true,
+  'the other player leaves off-turn');
+select is((pg_temp.room((select id from r2b))).status, 'playing', 'still playing');
+select is((pg_temp.ans((select id from r2b), (select on_turn from s2b), 1)->>'result'), 'win', 'the one left answers and wins');
+select is((pg_temp.room((select id from r2b))).winner_id, (select on_turn from s2b), 'winner');
 
 -- ---------------------------------------------- pool runs out after a failure ----
 create temp table r3 as select pg_temp.mkroom(array['Kris', 'Hilda', 'Nate']) as id;
