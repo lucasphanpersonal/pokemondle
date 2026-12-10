@@ -106,7 +106,7 @@ for one daily puzzle (games finished, wins, solve rate, guess histogram, and `hi
 `config.hint_used = true`), never the target or per-player data. Since migration `20261113220000_public_stats_hint.sql`
 every Daily counts together (the old Hard mode split and its `?hard=1` parameter are gone; old `config.hard_mode` games
 count as games without the hint), and there is no minimum: totals are returned from the first finished game, so the
-result screen can always show them. To split by hint in your own queries, filter on `config->>'hint_used'`.
+result screen can always show them. To split by hint in your own queries, filter on `config->>'hint_used'` (any hint) or `config->>'hints'` (which hints, e.g. `rarity.gen`; from Dec 2026, when Rarity, Stat total and First letter joined the Gen hint).
 Each network counts at most once per puzzle date, keyed on `ip_hash` (falling back to `visitor_hash` for older
 rows) and taking the earliest finish by `received_at`, then `id`. Rotating the User-Agent therefore doesn't add fake finishes;
 only many IPs would. Because the hashes rotate with the UTC-day salt, a player whose finishes land on two UTC days can count

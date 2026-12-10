@@ -16,7 +16,7 @@ export const ENABLED_FORM_CATEGORIES: Record<FormCategory, boolean> = {
 
 /**
  * Column headers for the guess grid, in display order. There is no Gen column: the answer's
- * generation is only revealed by the optional Gen hint (see HINT_AFTER_GUESSES in lib/game.ts).
+ * generation is only revealed by the optional Gen hint (see lib/hints.ts).
  */
 export const GRID_COLUMNS = [
   'Pokémon',

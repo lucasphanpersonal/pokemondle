@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Pokemon } from '../types/pokemon'
-import { canGiveUp, canTakeHint, HINT_AFTER_GUESSES, takeHint, decodeSave, encodeSave, applyGuess, applyGuessToGames, gameStatus, giveUp, isValidSave, newDailyGame, newEndlessGame, newEndlessGameForGens, matchEndlessToGens, gameGens, type SavedGame } from './game'
+import { HINTS, HINT_IDS, hintAfter } from './hints'
+import { canGiveUp, canTakeHint, hintsFor, hintsTaken, takeHint, decodeSave, encodeSave, applyGuess, applyGuessToGames, gameStatus, giveUp, isValidSave, newDailyGame, newEndlessGame, newEndlessGameForGens, matchEndlessToGens, gameGens, type SavedGame } from './game'
 
 const pool = [1, 2, 3, 4, 5].map((id) => ({ id }) as Pokemon)
 const byId = new Map(pool.map((p) => [p.id, p]))
@@ -71,13 +72,13 @@ describe('applyGuessToGames', () => {
     const g = games('2026-11-08')
     const { applied, result } = applyGuessToGames(g, 'endless', 2, '2026-11-08', pool)
     expect(result).toBe('ok')
-    expect(applied).toEqual({ mode: 'endless', gameKey: 'e', targetId: 1, guessNumber: 1, status: 'playing', hinted: false })
+    expect(applied).toEqual({ mode: 'endless', gameKey: 'e', targetId: 1, guessNumber: 1, status: 'playing', hinted: false, hints: [] })
   })
   it('tags a guess after midnight with the new day, not the stale cached one', () => {
     const stale = games('2026-11-08')
     const fresh = newDailyGame('2026-11-09', pool)
     const out = applyGuessToGames(stale, 'daily', 5, '2026-11-09', pool)
-    expect(out.applied).toEqual({ mode: 'daily', gameKey: '2026-11-09', targetId: fresh.targetId, guessNumber: 1, status: 'playing', hinted: false })
+    expect(out.applied).toEqual({ mode: 'daily', gameKey: '2026-11-09', targetId: fresh.targetId, guessNumber: 1, status: 'playing', hinted: false, hints: [] })
     expect(out.games.daily.key).toBe('2026-11-09')
     expect(out.games.daily.guessIds).toEqual([5])
   })
@@ -120,32 +121,57 @@ describe('save scrambling', () => {
   })
 })
 
-describe('Gen hint', () => {
-  const bigPool = Array.from({ length: 10 }, (_, i) => ({ id: i + 1 }) as Pokemon)
+describe('hints', () => {
+  const bigPool = Array.from({ length: 20 }, (_, i) => ({ id: i + 1, generation: 1 }) as Pokemon)
   const bigById = new Map(bigPool.map((p) => [p.id, p]))
   const withGuesses = (n: number): SavedGame => ({ v: 1, mode: 'endless', key: 'x', targetId: 1, guessIds: bigPool.slice(1, n + 1).map((p) => p.id) })
 
-  it(`is offered only after ${HINT_AFTER_GUESSES} guesses, while the game is open, and only once`, () => {
-    expect(canTakeHint(withGuesses(HINT_AFTER_GUESSES - 1))).toBe(false)
-    expect(takeHint(withGuesses(HINT_AFTER_GUESSES - 1)).hinted).toBeUndefined()
-    const hinted = takeHint(withGuesses(HINT_AFTER_GUESSES))
+  it('unlock in order, each after its own guess count', () => {
+    expect(HINTS.map((h) => h.after)).toEqual([...HINTS.map((h) => h.after)].sort((a, b) => a - b))
+    for (const { id, after } of HINTS) {
+      expect(canTakeHint(withGuesses(after - 1), id)).toBe(false)
+      expect(canTakeHint(withGuesses(after), id)).toBe(true)
+    }
+    expect(HINTS.map((h) => [h.id, h.after])).toEqual([['rarity', 5], ['stats', 6], ['gen', 7], ['letter', 8]])
+  })
+  it('can each be taken once, only while the game is open', () => {
+    const g = withGuesses(hintAfter('gen'))
+    expect(takeHint(withGuesses(hintAfter('gen') - 1), 'gen').hinted).toBeUndefined()
+    const hinted = takeHint(g, 'gen')
     expect(hinted.hinted).toBe(true)
-    expect(canTakeHint(hinted)).toBe(false)
-    expect(takeHint(hinted)).toBe(hinted)
-    const won = applyGuess(withGuesses(HINT_AFTER_GUESSES), 1).game
-    expect(canTakeHint(won)).toBe(false)
-    expect(canTakeHint(giveUp(withGuesses(HINT_AFTER_GUESSES)))).toBe(false)
+    expect(hintsTaken(hinted)).toEqual(['gen'])
+    expect(canTakeHint(hinted, 'gen')).toBe(false)
+    expect(takeHint(hinted, 'gen')).toBe(hinted)
+    const both = takeHint(hinted, 'rarity')
+    expect(hintsTaken(both)).toEqual(['gen', 'rarity'])
+    expect(canTakeHint(applyGuess(g, 1).game, 'gen')).toBe(false)
+    expect(canTakeHint(giveUp(g), 'gen')).toBe(false)
   })
-  it('is reported for the game a guess landed in, and survives save and load', () => {
-    const hinted = takeHint(withGuesses(HINT_AFTER_GUESSES))
+  it('leave out the Gen hint when the game has only one Gen', () => {
+    const oneGen = { ...withGuesses(hintAfter('letter')), gens: [1] }
+    expect(hintsFor(oneGen)).toEqual(['rarity', 'stats', 'letter'])
+    expect(canTakeHint(oneGen, 'gen')).toBe(false)
+    expect(hintsFor({ ...oneGen, gens: [1, 2] })).toEqual(HINT_IDS)
+  })
+  it('read an old save that only says hinted as the Gen hint', () => {
+    expect(hintsTaken({ hinted: true })).toEqual(['gen'])
+    expect(hintsTaken({})).toEqual([])
+  })
+  it('are reported for the game a guess landed in, and survive save and load', () => {
+    const hinted = takeHint(takeHint(withGuesses(hintAfter('gen')), 'rarity'), 'gen')
     const games = { daily: newDailyGame('2026-11-08', bigPool), endless: hinted }
-    const { games: next, applied } = applyGuessToGames(games, 'endless', 9, '2026-11-08', bigPool)
+    const { games: next, applied } = applyGuessToGames(games, 'endless', 19, '2026-11-08', bigPool)
     expect(applied?.hinted).toBe(true)
-    expect(isValidSave(decodeSave(encodeSave(next.endless)), bigById)).toBe(true)
-    expect((decodeSave(encodeSave(next.endless)) as SavedGame).hinted).toBe(true)
+    const loaded = decodeSave(encodeSave(next.endless)) as SavedGame
+    expect(isValidSave(loaded, bigById)).toBe(true)
+    expect(loaded.hints).toEqual(['rarity', 'gen'])
   })
-  it('rejects a corrupt hint flag', () => {
+  it('rejects corrupt hint data', () => {
     expect(isValidSave({ ...withGuesses(5), hinted: 'yes' }, bigById)).toBe(false)
+    expect(isValidSave({ ...withGuesses(5), hinted: true, hints: ['nope'] }, bigById)).toBe(false)
+    expect(isValidSave({ ...withGuesses(5), hinted: true, hints: ['gen', 'gen'] }, bigById)).toBe(false)
+    expect(isValidSave({ ...withGuesses(5), hints: ['gen'] }, bigById)).toBe(false)
+    expect(isValidSave({ ...withGuesses(5), hinted: true, hints: ['gen'] }, bigById)).toBe(true)
   })
 })
 

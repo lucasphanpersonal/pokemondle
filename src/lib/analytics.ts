@@ -123,11 +123,14 @@ function appVersion(): string | undefined {
   return /^[A-Za-z0-9._+-]{1,32}$/.test(v) ? v : undefined
 }
 
-function config(hinted: boolean): Record<string, boolean | number> {
-  const cfg: Record<string, boolean | number> = {}
-  // Whether the game has used the Gen hint so far. The public daily stats read it from game_finished
-  // to say what share of players used the hint; games from before the hint existed have no key (= no hint).
+function config(hinted: boolean, hints: readonly string[]): Record<string, boolean | number | string> {
+  const cfg: Record<string, boolean | number | string> = {}
+  // Whether the game has used any hint so far. The public daily stats read it from game_finished
+  // to say what share of players used a hint; games from before the hint existed have no key (= no hint).
   cfg.hint_used = hinted
+  // Which hints, in the order taken ("rarity.gen"; empty = none). Games from before Dec 2026 have no key; their
+  // hint_used = true meant the Gen hint, the only one then.
+  cfg.hints = hints.join('.')
   for (const [category, enabled] of Object.entries(ENABLED_FORM_CATEGORIES)) cfg[`form_${category}`] = enabled
   return cfg
 }
@@ -188,8 +191,10 @@ export interface GameRef {
   /** SavedGame.key: Daily date key, or the Endless start time. */
   gameKey: string
   targetId: number
-  /** The game has used the Gen hint. Defaults to false. */
+  /** The game has used a hint. Defaults to false. */
   hinted?: boolean
+  /** The hints the game has taken, in order (lib/hints.ts). Defaults to none. */
+  hints?: readonly string[]
 }
 
 function baseEvent(event: string, id: string, g: GameRef): Json {
@@ -199,7 +204,7 @@ function baseEvent(event: string, id: string, g: GameRef): Json {
     mode: g.mode,
     target_id: g.targetId,
     device: deviceType(),
-    config: config(g.hinted === true),
+    config: config(g.hinted === true, g.hints ?? []),
   }
   if (g.mode === 'daily') e.puzzle_date = g.gameKey
   const version = appVersion()

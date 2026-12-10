@@ -46,10 +46,10 @@ const today = localDateKey()
 const daily = { mode: 'daily' as const, gameKey: today, targetId: 25 }
 const endless = { mode: 'endless' as const, gameKey: '2026-11-07T10:00:00.000Z', targetId: 6 }
 
-describe('Gen hint flag', () => {
+describe('hint flags', () => {
   it('tags events with config.hint_used once the hint is taken, and the server accepts it', async () => {
     trackGuess(daily, { guessId: 1, guessNumber: 1, isCorrect: false })
-    const hinted = { ...daily, hinted: true }
+    const hinted = { ...daily, hinted: true, hints: ['rarity', 'gen'] }
     trackGuess(hinted, { guessId: 25, guessNumber: 2, isCorrect: true })
     trackFinish(hinted, 'won', 2)
     const [body] = await bodies()
@@ -62,6 +62,7 @@ describe('Gen hint flag', () => {
       ['game_finished', true],
     ])
     expect(events.every((e) => !('hard_mode' in e.config))).toBe(true)
+    expect(events.map((e) => e.config.hints)).toEqual(['', '', 'rarity.gen', 'rarity.gen'])
   })
   it('is false for games without the hint', async () => {
     trackGuess(daily, { guessId: 25, guessNumber: 1, isCorrect: true })

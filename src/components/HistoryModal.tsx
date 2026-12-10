@@ -169,7 +169,7 @@ export function HistoryModal({ history, endless, endlessGames, initialMode, onCl
             <p className="tx-9 text-ds-frame">
               Saved on this device only: it doesn't carry over to other devices or browsers, and clearing site data erases
               it. Missing a day or giving up resets your streak; the average and fewest count solved Dailies only. Games
-              where you took the Gen hint still count as wins and keep your streak; they are marked with a bulb.
+              where you took a hint still count as wins and keep your streak; they are marked with a bulb.
             </p>
           </>
         ) : (

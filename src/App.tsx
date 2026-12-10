@@ -6,7 +6,8 @@ import { GiveUpModal } from './components/GiveUpModal'
 import { GuessGrid } from './components/GuessGrid'
 import { Header } from './components/Header'
 import { HelpModal } from './components/HelpModal'
-import { HintPanel, type HintState } from './components/HintPanel'
+import { HintPanel } from './components/HintPanel'
+import { hintOfferText, hintRevealText, hintRows } from './components/hintContent'
 import { HintPrompt } from './components/HintPrompt'
 import { HistoryModal } from './components/HistoryModal'
 import { PixelGear } from './components/PixelGear'
@@ -18,7 +19,7 @@ import { useAnalytics } from './hooks/useAnalytics'
 import { useRevealEffects } from './hooks/useRevealEffects'
 import { useTypeNotes } from './hooks/useTypeNotes'
 import { usePokemondle, type GameMode, type GuessResult } from './hooks/usePokemondle'
-import { HINT_AFTER_GUESSES } from './lib/game'
+import { HINT_NAMES, isHintId, type HintId } from './lib/hints'
 import { ALL_GENS, gensLabel } from './lib/gens'
 import { computeStats } from './lib/history'
 import { POKEDEX } from './lib/pokedex'
@@ -71,34 +72,46 @@ export default function App() {
     escape(game.targetPokemon, gameId)
   }
 
-  // The Gen hint. It is pointless when the answer can only come from one Gen (an Endless game limited to one).
-  const hintUseful = game.gameGens.length > 1
-  const canHint = game.canTakeHint && hintUseful
-  const showHint = game.hinted && hintUseful
-  // It pops up once per game, after the guess that makes it available has flipped in; after that it is in the HINT side tab.
-  // Remembered per mode (the game it was last offered in), so switching modes doesn't offer it again.
+  // The hints (lib/hints.ts). Each pops up once per game, after the guess that unlocks it has flipped in; after that it
+  // is in the HINT side tab. If several are waiting, only the newest (most helpful) is offered.
+  // Remembered per mode (the game and the hints offered in it), so switching modes doesn't offer them again.
   const [hintOffered, setHintOffered] = useState<Record<string, unknown>>(() => {
     const raw = loadJson('hint-offered')
     return raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
   })
-  const showHintPrompt =
-    canHint && hintOffered[mode] !== gameId && !showHelp && !showHistory && !showGens && !showGiveUp && !revealing
-  const [hintPromptOpen, setHintPromptOpen] = useState<string | null>(null)
-  const closeHintPrompt = () => {
-    setHintPromptOpen(null)
-    const next = { ...hintOffered, [mode]: gameId }
+  const offeredHere = offeredHints(hintOffered[mode], gameId)
+  const newestReady = game.hintsReady.at(-1)
+  const pendingHint = newestReady && !offeredHere.includes(newestReady) ? newestReady : null
+  const canPrompt = !showHelp && !showHistory && !showGens && !showGiveUp && !revealing
+  // Kept open (for its reply) once a hint is taken from it.
+  const [hintPromptOpen, setHintPromptOpen] = useState<{ game: string; hint: HintId } | null>(null)
+  const promptHint: HintId | null =
+    hintPromptOpen?.game === gameId ? hintPromptOpen.hint : pendingHint && canPrompt ? pendingHint : null
+  // Records every hint ready now (and the one on screen) as offered, so none pops up again in this game.
+  const markOffered = (hint: HintId | null) => {
+    const hints = [...new Set([...offeredHere, ...game.hintsReady, ...(hint ? [hint] : [])])]
+    const next = { ...hintOffered, [mode]: { game: gameId, hints } }
     setHintOffered(next)
     saveJson('hint-offered', next)
   }
-  // Kept open (for its "from Gen N" reply) once the hint is taken from it.
-  const hintPromptShown = showHintPrompt || hintPromptOpen === gameId
-  const takeHint = () => {
-    setHintPromptOpen(gameId)
-    game.takeHint()
+  const closeHintPrompt = () => {
+    setHintPromptOpen(null)
+    markOffered(promptHint)
   }
-
-  // The Gen hint's side tab: locked until the hint unlocks, then a Show hint button, then the Gen itself.
-  const hintState: HintState = showHint ? 'taken' : canHint ? 'ready' : finished ? 'over' : 'locked'
+  const takePromptHint = (hint: HintId) => {
+    // Saved now too, so a reload before the reply is read doesn't offer an older hint in its place.
+    markOffered(hint)
+    setHintPromptOpen({ game: gameId, hint })
+    game.takeHint(hint)
+  }
+  const genTaken = game.hintsTaken.includes('gen')
+  const hintPanelRows = hintRows({
+    offered: game.hintsOffered,
+    taken: game.hintsTaken,
+    guesses: game.guesses,
+    target: game.targetPokemon,
+    finished,
+  })
 
   // The type tracker: the player's own notes of ruled-out types, kept per game, in a side tab.
   const typeNotes = useTypeNotes(mode, game.gameKey)
@@ -221,7 +234,7 @@ export default function App() {
           puzzleDate={game.gameKey}
           streak={stats.currentStreak}
           bestStreak={stats.bestStreak}
-          hinted={game.hinted}
+          hintsTaken={game.hintsTaken}
           gaveUp={game.gameStatus === 'lost'}
           shiny={shiny}
           onClose={() => setDismissedResult(gameId)}
@@ -267,16 +280,17 @@ export default function App() {
           onClose={() => setShowGens(false)}
         />
       )}
-      {hintPromptShown && (
+      {promptHint && (
         <HintPrompt
-          key={gameId}
-          gen={game.targetPokemon.generation}
-          guesses={game.guesses.length}
-          onTake={takeHint}
+          key={`${gameId}:${promptHint}`}
+          label={`${HINT_NAMES[promptHint]} hint`}
+          offer={hintOfferText(promptHint, game.guesses.length)}
+          reveal={hintRevealText(promptHint, game.targetPokemon)}
+          onTake={() => takePromptHint(promptHint)}
           onClose={closeHintPrompt}
         />
       )}
-      {/* The side tabs on the right edge: the Type tracker, and the Gen hint (left out when the game has only one Gen). */}
+      {/* The side tabs on the right edge: the Type tracker and the hints. */}
       <SideTabs
         tabs={[
           {
@@ -289,31 +303,30 @@ export default function App() {
             actions: <TypeTrackerClear ruledOut={typeNotes.ruledOut} onClear={typeNotes.clear} />,
             body: <TypeTrackerBody ruledOut={typeNotes.ruledOut} onToggle={typeNotes.toggle} />,
           },
-          ...(hintUseful
-            ? [
-                {
-                  id: 'hint',
-                  // Once taken, the tab itself shows the Gen (GEN4), so it can be read without opening the panel.
-                  letters: showHint ? `GEN${game.targetPokemon.generation}` : 'HINT',
-                  label: showHint ? `Gen hint: the answer is from Gen ${game.targetPokemon.generation}` : 'Gen hint',
-                  title: 'Gen hint',
-                  heading: 'Gen hint',
-                  closeLabel: 'Close the Gen hint',
-                  body: (
-                    <HintPanel
-                      key={gameId}
-                      state={hintState}
-                      gen={game.targetPokemon.generation}
-                      guessesLeft={Math.max(0, HINT_AFTER_GUESSES - game.guesses.length)}
-                      onTake={game.takeHint}
-                    />
-                  ),
-                },
-              ]
-            : []),
+          {
+            id: 'hint',
+            // Once the Gen hint is taken, the tab itself shows the Gen (GEN4), so it can be read without opening the panel.
+            letters: genTaken ? `GEN${game.targetPokemon.generation}` : 'HINT',
+            label: genTaken ? `Hints: the answer is from Gen ${game.targetPokemon.generation}` : 'Hints',
+            title: 'Hints',
+            heading: 'Hints',
+            closeLabel: 'Close the hints',
+            body: <HintPanel key={gameId} rows={hintPanelRows} onTake={game.takeHint} />,
+          },
         ]}
       />
       {showHelp && <HelpModal onClose={closeHelp} />}
     </div>
   )
+}
+
+/**
+ * The hints already offered by pop-up in this mode's game. Before there were several hints the store held just the game
+ * it last offered the Gen hint in; that game had 5+ guesses, so the Rarity hint (5) had been reached too.
+ */
+function offeredHints(raw: unknown, gameId: string): HintId[] {
+  if (raw === gameId) return ['rarity', 'gen']
+  if (!raw || typeof raw !== 'object') return []
+  const r = raw as { game?: unknown; hints?: unknown }
+  return r.game === gameId && Array.isArray(r.hints) ? r.hints.filter(isHintId) : []
 }

@@ -43,7 +43,7 @@ interface GuessGridProps {
  *
  * Phones and tablets under 1024 px show one compact card per guess (no sideways
  * scrolling); larger tablets and desktops show the full ten-column table. The side panels (Type tracker,
- * Gen hint) slide over the board, so they never change its layout.
+ * hints) slide over the board, so they never change its layout.
  * Only the layout that fits is rendered, so each guess's tiles exist once in the DOM.
  */
 export function GuessGrid({ guesses, feedback }: GuessGridProps) {

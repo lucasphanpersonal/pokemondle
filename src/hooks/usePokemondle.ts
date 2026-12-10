@@ -5,6 +5,8 @@ import {
   applyGuessToGames,
   canGiveUp,
   canTakeHint,
+  hintsFor,
+  hintsTaken,
   decodeSave,
   giveUp as giveUpGame,
   encodeSave,
@@ -23,6 +25,7 @@ import {
   type GuessResult,
   type SavedGame,
 } from '../lib/game'
+import type { HintId } from '../lib/hints'
 import { ALL_GENS, getGensPref, reloadGensPref, setGensPref, subscribeGensPref } from '../lib/gens'
 import {
   parseEndlessGames,
@@ -250,10 +253,10 @@ export function usePokemondle(mode: GameMode) {
     [commit],
   )
 
-  /** Reveals the answer's Gen for the game on screen. Does nothing until the hint is available. */
-  const takeHint = useCallback(() => {
+  /** Takes a hint in the game on screen (see lib/hints.ts). Does nothing until that hint is available. */
+  const takeHint = useCallback((id: HintId) => {
     const current = gamesRef.current
-    const taken = takeHintGame(current[mode])
+    const taken = takeHintGame(current[mode], id)
     if (taken !== current[mode]) commit({ ...current, [mode]: taken })
   }, [commit, mode])
 
@@ -274,10 +277,14 @@ export function usePokemondle(mode: GameMode) {
     guesses,
     feedback,
     gameStatus,
-    /** True if this game has taken the Gen hint (the answer's Gen is shown). */
+    /** True if this game has taken any hint. */
     hinted: game.hinted === true,
-    /** True if the Gen hint can be taken now (the game is open and has enough guesses). */
-    canTakeHint: canTakeHint(game),
+    /** The hints this game has taken, in order. */
+    hintsTaken: hintsTaken(game),
+    /** The hints this game offers (no Gen hint in a single-Gen Endless game), least helpful first. */
+    hintsOffered: hintsFor(game),
+    /** The hints that can be taken right now (unlocked and not yet taken). */
+    hintsReady: hintsFor(game).filter((id) => canTakeHint(game, id)),
     /** True while the game on screen has guesses and is still open (the Gens button is locked). */
     inProgress,
     /** The player's Endless Gens choice (used for the next Endless game). */

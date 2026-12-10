@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import { isBrowserDoNotTrack, isOptedOutByPlayer, setTrackingOptOut } from '../lib/analytics'
 import { compareGuess } from '../lib/compare'
-import { HINT_AFTER_GUESSES } from '../lib/game'
+import { hintAfter } from '../lib/hints'
 import { POKEDEX } from '../lib/pokedex'
 import { GuessCard } from './FeedbackRow'
 import { PixelBulb } from './PixelBulb'
@@ -41,7 +41,7 @@ function StatsToggle() {
     <section className="mt-5 border-t-2 border-ds-frame-light pt-4 tx-10 leading-5">
       <h3 className="mb-2 tx-11">Privacy</h3>
       <p>
-        The game records anonymous game events (guesses, results, device type, Gen hint use) with no cookies, accounts or
+        The game records anonymous game events (guesses, results, device type, hint use) with no cookies, accounts or
         personal data. They power the Daily stats on the result screen, whose numbers only load while this is on. Do Not Track and Global Privacy Control are always respected. Cloudflare also counts page views, which this
         switch doesn't affect.
       </p>
@@ -134,9 +134,12 @@ export function HelpModal({ onClose }: HelpModalProps) {
           </div>
         </dl>
         <p>
-          <span className="inline-flex items-center gap-1.5 align-middle"><PixelBulb /><strong>Gen hint:</strong></span> after{' '}
-          {HINT_AFTER_GUESSES} guesses you can reveal the answer's Gen from the <strong>◀ HINT</strong> tab on the right edge of
-          the screen; the tab then shows the Gen. A hinted win still counts.
+          <span className="inline-flex items-center gap-1.5 align-middle"><PixelBulb /><strong>Hints:</strong></span> stuck? From{' '}
+          {hintAfter('rarity')} guesses on, each guess unlocks a new hint: whether it's Legendary,
+          Mythical or a Baby (after {hintAfter('rarity')}), its base stat total (after {hintAfter('stats')}), its Gen (after{' '}
+          {hintAfter('gen')}; not in an Endless game limited to one Gen) and the first letter of its name (after{' '}
+          {hintAfter('letter')}). A pop-up offers each one as it unlocks; they also wait in the <strong>◀ HINT</strong> tab on
+          the right edge of the screen (it shows the Gen once you take that one). Hints are optional and a hinted win still counts.
         </p>
         <p>
           <strong>Type tracker:</strong> tap the <strong>◀ TYPES</strong> tab on the right edge of the screen, then tap types to
