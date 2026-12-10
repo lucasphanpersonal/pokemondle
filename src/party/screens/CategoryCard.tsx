@@ -50,8 +50,8 @@ const MATCHUP_WORDS = { weak: 'Weak to', weak4: '4× weak to', immune: 'Immune t
  * One part of the category as its chip(s). A monotype is "MONOTYPE" + the type; a pair is both types; a matchup is its
  * words + the type ("Weak to" ICE).
  */
-function PartChip({ part }: { part: Part }) {
-  const label = partLabel(part)
+function PartChip({ part, chainLetter = null }: { part: Part; chainLetter?: string | null }) {
+  const label = part.kind === 'chain' ? (chainLetter ? `Chain: starts with ${chainLetter}` : 'Chain: any letter') : partLabel(part)
   let body
   switch (part.kind) {
     case 'type':
@@ -75,6 +75,9 @@ function PartChip({ part }: { part: Part }) {
       break
     case 'color':
       body = <WordChip text={label} swatch={COLOR_SWATCH[part.value]} />
+      break
+    case 'chain':
+      body = <WordChip text={label} />
       break
     case 'weak':
     case 'weak4':
@@ -102,6 +105,8 @@ interface CategoryCardProps {
   tier: string
   round: number
   left: number
+  /** A chain category's letter for the next answer, or null when any letter goes. */
+  chainLetter?: string | null
   /** The host's turn time in seconds, shown after the tier ("· 30s"); left out = not shown. */
   turnTime?: number
   headingRef?: RefObject<HTMLHeadingElement | null>
@@ -111,7 +116,7 @@ interface CategoryCardProps {
  * The category in the middle of the screen: round, tier and turn time, the parts as chips, and how many answers are
  * left.
  */
-export function CategoryCard({ category, tier, round, left, turnTime, headingRef }: CategoryCardProps) {
+export function CategoryCard({ category, tier, round, left, turnTime, chainLetter = null, headingRef }: CategoryCardProps) {
   return (
     <section className="ds-box flex flex-col gap-3 px-3 py-3 text-center tx-10 leading-5 sm:px-5" aria-labelledby="party-category-title" data-testid="party-category">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -131,17 +136,25 @@ export function CategoryCard({ category, tier, round, left, turnTime, headingRef
           {left} left
         </p>
       </div>
-      <CategoryChips category={category} />
+      <CategoryChips category={category} chainLetter={chainLetter} />
     </section>
   )
 }
 
 /** The category's parts as chips, in display order (also the game over screen's hardest category). */
-export function CategoryChips({ category, label = 'Category' }: { category: Category; label?: string }) {
+export function CategoryChips({
+  category,
+  label = 'Category',
+  chainLetter = null,
+}: {
+  category: Category
+  label?: string
+  chainLetter?: string | null
+}) {
   return (
     <ul className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2" aria-label={label}>
       {sortedParts(category).map((part, i) => (
-        <PartChip key={i} part={part} />
+        <PartChip key={i} part={part} chainLetter={chainLetter} />
       ))}
     </ul>
   )

@@ -23,7 +23,8 @@ export interface TierConfig {
   /**
    * How likely the dealer is to try each kind of part, relative to 1 (a kind left out counts as 1, 0 never deals it).
    * Keys are part kinds: pair, pure, type, stage, gen, color, form, eggGroup, ability, size, weak, weak4, immune, region,
-   * letter, name, rarity, move, evo, gender, group. A weight shifts how often a
+   * letter, name, rarity, move, evo, gender, group,
+   * chain. A weight shifts how often a
    * kind is tried, not how often it is dealt: draws that miss the pool limits are thrown away and redrawn.
    */
   kindWeights: Readonly<Record<string, number>>
@@ -35,10 +36,10 @@ export interface TierConfig {
 }
 
 export const PARTY_TIERS: readonly TierConfig[] = [
-  { id: 'easy', name: 'Easy', fromRound: 1, columns: [1], minPool: 60, maxPool: Infinity, kindWeights: { ability: 0, weak: 0.7, immune: 0.6, name: 0.7, move: 0.5, gender: 0.5, evo: 0.7 } },
-  { id: 'medium', name: 'Medium', fromRound: 4, columns: [1, 2], minPool: 20, maxPool: 60, kindWeights: { pair: 24, ability: 0.15, weak4: 0.5, letter: 0.6, name: 0.6, move: 0.5, gender: 0.5 }, pairMinPool: 10 },
-  { id: 'hard', name: 'Hard', fromRound: 7, columns: [2], minPool: 10, maxPool: 25, kindWeights: { pair: 13, weak4: 0.6, name: 0.7, immune: 0.7, move: 0.5, gender: 0.5 } },
-  { id: 'expert', name: 'Expert', fromRound: 11, columns: [3], minPool: 6, maxPool: 15, kindWeights: { pair: 3, weak: 0.6, weak4: 0.5, name: 0.6, move: 0.4, gender: 0.4 } },
+  { id: 'easy', name: 'Easy', fromRound: 1, columns: [1], minPool: 60, maxPool: Infinity, kindWeights: { ability: 0, weak: 0.7, immune: 0.6, name: 0.7, move: 0.5, gender: 0.5, evo: 0.7, chain: 1 } },
+  { id: 'medium', name: 'Medium', fromRound: 4, columns: [1, 2], minPool: 20, maxPool: 60, kindWeights: { pair: 28, chain: 0.8, ability: 0.15, weak4: 0.5, letter: 0.6, name: 0.6, move: 0.5, gender: 0.5 }, pairMinPool: 10 },
+  { id: 'hard', name: 'Hard', fromRound: 7, columns: [2], minPool: 10, maxPool: 25, kindWeights: { pair: 13, chain: 1, weak4: 0.6, name: 0.7, immune: 0.7, move: 0.5, gender: 0.5 } },
+  { id: 'expert', name: 'Expert', fromRound: 11, columns: [3], minPool: 6, maxPool: 15, kindWeights: { pair: 3, chain: 0.5, weak: 0.6, weak4: 0.5, name: 0.6, move: 0.4, gender: 0.4 } },
 ]
 
 export const PARTY_CONFIG = {
@@ -98,6 +99,11 @@ export const PARTY_CONFIG = {
     paradox: [984, 985, 986, 987, 988, 989, 990, 991, 992, 993, 994, 995, 1005, 1006, 1009, 1010, 1020, 1021, 1022, 1023],
     eeveelution: [134, 135, 136, 196, 197, 470, 471, 700],
   } as Readonly<Record<'starter' | 'fossil' | 'ultraBeast' | 'paradox' | 'eeveelution', readonly number[]>>,
+  /**
+   * A chain category ("each answer starts with the last letter of the one before") only lets about one answer in this
+   * many through on a turn, so the dealer divides its pool by this before checking it against the tier's pool range.
+   */
+  chainPoolDivisor: 10,
   /** "10+ letter name". */
   longNameLetters: 10,
   /** Size parts: "over 100 kg", "over 2 m", "under 0.5 m". */

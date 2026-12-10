@@ -25,6 +25,7 @@ export type PartKind =
   | 'evo' // how it evolves further (stone, trade, happiness), or it has no evolution family
   | 'gender' // genderless
   | 'group' // a hand-made list: starter lines, fossils, Ultra Beasts, Paradox Pokémon, Eeveelutions
+  | 'chain' // each answer starts with the last letter of the answer before it (the letter changes every answer)
 
 export type FormValue = 'mega' | 'regional' | 'gmax'
 export type SizeValue = 'heavy' | 'tall' | 'tiny'
@@ -59,6 +60,7 @@ export type Part =
   | { kind: 'evo'; value: EvoValue }
   | { kind: 'gender'; value: 'none' }
   | { kind: 'group'; value: GroupValue }
+  | { kind: 'chain'; value: 'last' }
 
 /** A category is one to three parts, and an answer must fit all of them. */
 export type Category = readonly Part[]

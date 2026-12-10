@@ -47,7 +47,8 @@ The **game screen** (`screens/GameScreen.tsx`, driven by `GameView` in `types.ts
 type first: the category card (round, tier, the turn time ("· 20s") and "N left", each part as a chip: types drawn like the Type tracker's labels,
 white chips for Stage, Gen, colour (with a swatch), ability, size, form, region, first letter, name shape, rarity
 (Legendary, Mythical, Baby, Pseudo-legendary line), Genderless, evolution method, famous move and group (Starter
-line, Fossil, Ultra Beast, Paradox, Eeveelution), and a
+line, Fossil, Ultra Beast, Paradox, Eeveelution), a "Chain: R…" chip for a chain round (the letter the next answer
+must start with, "any letter" at a round's start or a dead end), and a
 white "Weak to" / "4× weak to" / "Immune to" chip beside a type label for a matchup), right under it the timer and a text box with
 the turn ("Your turn! Name a Fire type, Stage 2!" or "Misty's turn: …"), then the shared search box (its suggestions are
 never filtered) and the answer queue. On phones that keeps the box high on the page, above the on-screen keyboard (the

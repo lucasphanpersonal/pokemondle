@@ -139,13 +139,13 @@ describe('answers', () => {
   it('collects the ids said; another form of the same species is its own answer', () => {
     expect(usedIds(said, POKEDEX_BY_ID)).toEqual(new Set([37]))
     const brown: Category = [{ kind: 'color', value: 'Brown' }]
-    expect(checkLocally(brown, byName('Alolan Vulpix'), said, POKEDEX_BY_ID)).toEqual({ ok: true })
+    expect(checkLocally(brown, byName('Alolan Vulpix'), said, POKEDEX_BY_ID, POKEDEX)).toEqual({ ok: true })
     const both = [...said, { pokemonId: byName('Alolan Vulpix').id }]
-    expect(checkLocally(brown, byName('Alolan Vulpix'), both, POKEDEX_BY_ID)).toMatchObject({ ok: false, reason: 'Alolan Vulpix was already said' })
-    const check = checkLocally(fire, byName('Vulpix'), said, POKEDEX_BY_ID)
+    expect(checkLocally(brown, byName('Alolan Vulpix'), both, POKEDEX_BY_ID, POKEDEX)).toMatchObject({ ok: false, reason: 'Alolan Vulpix was already said' })
+    const check = checkLocally(fire, byName('Vulpix'), said, POKEDEX_BY_ID, POKEDEX)
     expect(check.ok).toBe(false)
-    expect(checkLocally(fire, byName('Squirtle'), said, POKEDEX_BY_ID)).toMatchObject({ ok: false, reason: "Squirtle isn't a Fire type" })
-    expect(checkLocally(fire, byName('Charmander'), said, POKEDEX_BY_ID)).toEqual({ ok: true })
+    expect(checkLocally(fire, byName('Squirtle'), said, POKEDEX_BY_ID, POKEDEX)).toMatchObject({ ok: false, reason: "Squirtle isn't a Fire type" })
+    expect(checkLocally(fire, byName('Charmander'), said, POKEDEX_BY_ID, POKEDEX)).toEqual({ ok: true })
   })
   it('counts the answers left, a form each', () => {
     const all = answersLeftFor(fire, [], POKEDEX, POKEDEX_BY_ID)
@@ -288,7 +288,7 @@ describe('wrong guesses shown to the room', () => {
   const byName = (n: string) => POKEDEX.find((p) => p.name === n)!
   it('shortens the engine reason to the part that failed, or "already said"', () => {
     const squirtle = byName('Squirtle')
-    const check = checkLocally(fire, squirtle, [], POKEDEX_BY_ID)
+    const check = checkLocally(fire, squirtle, [], POKEDEX_BY_ID, POKEDEX)
     expect(check.ok).toBe(false)
     if (check.ok) return
     expect(missShortReason(check.why, check.reason, squirtle.name)).toBe('not a Fire type')

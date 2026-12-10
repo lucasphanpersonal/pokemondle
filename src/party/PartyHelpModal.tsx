@@ -60,6 +60,11 @@ export function PartyHelpModal({ onClose }: PartyHelpModalProps) {
               a group: <strong>Starter line</strong> (every stage of the 27 starters), <strong>Fossil</strong>,{' '}
               <strong>Ultra Beast</strong>, <strong>Paradox</strong> or <strong>Eeveelution</strong> (not Eevee itself)
             </li>
+            <li>
+              a <strong>Chain</strong>: each answer starts with the last letter of the answer before (Pikachu, then
+              Umbreon). The round&apos;s first answer can start with any letter, and so can the next one when nothing left
+              that fits starts with the letter. The card shows the letter to use.
+            </li>
             <li>a move it can learn in any game: Surf, Fly, Cut, Flash, Earthquake, Thunderbolt, Ice Beam, Flamethrower, Psychic or Solar Beam</li>
             <li>
               the name: its first letter, {PARTY_CONFIG.longNameLetters}+ letters, a double letter, a space or hyphen, or
