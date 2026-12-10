@@ -51,7 +51,10 @@ line, Fossil, Ultra Beast, Paradox, Eeveelution), a "Chain: R…" chip for a cha
 must start with, "any letter" at a round's start or a dead end), and a
 white "Weak to" / "4× weak to" / "Immune to" chip beside a type label for a matchup), right under it the timer and a text box with
 the turn ("Your turn! Name a Fire type, Stage 2!" or "Misty's turn: …"), then the shared search box (its suggestions are
-never filtered) and the answer queue. On phones that keeps the box high on the page, above the on-screen keyboard (the
+never filtered to the category, and search only the Pokémon's own species name, `speciesOnly` in `searchPokemon`: "Ponyta"
+lists Ponyta and Galarian Ponyta, but a form word like "Mega", "Galarian" or "Gigantamax" lists nothing, since in Party it
+would be a list of a form category's answers; a form's full name still works once typed past the form word, "Galarian
+Pon") and the answer queue. On phones that keeps the box high on the page, above the on-screen keyboard (the
 page also asks for `interactive-widget=resizes-content` and scrolls the box into view on focus). Below come the player
 rail in turn order (starter sprite, name, pixel hearts for lives with the count for screen readers; the player whose
 turn it is is pressed in and marked with the timer icon and "Turn", out players are greyed with ✕ OUT; on phones it
@@ -198,7 +201,7 @@ src/lib/                      dataset + search, Pokédex entry fetch (dexEntry.t
 src/config/gameConfig.ts      game settings, including which form categories are enabled
 src/config/uiConfig.ts        tile animation timing
 src/config/partyConfig.ts     Party mode numbers: tiers (with per-tier kind weights: more dual types, fewer abilities early), turn time choices (10/15/20/30 s, default 20), lives, pool rules, grace, deck size, room code letters
-src/lib/party/categories.ts   Party category engine (pure, shared with the Edge Function later): parts, answer pools (each form counts), answer check, labels, seeded deck dealer; tested in categories.test.ts
+src/lib/party/categories.ts   Party category engine (pure, shared with the Edge Function later): parts, answer pools (each form counts), answer check, labels, seeded deck dealer (a form or region drawn alone gets a type half the time where the tier has two columns, PARTY_CONFIG.formTypeChance, judged on pairMinPool like a two-type pair); tested in categories.test.ts
 src/lib/rng.ts                 seeded hash and PRNG (hashString, mulberry32), used by daily.ts and the Party engine
 scripts/syncPartyShared.ts     npm run party:sync: copies the engine (src/lib/party, src/lib/rng.ts, src/config/partyConfig.ts, src/types/pokemon.ts) and a slim dataset into supabase/functions/_shared/party/; scripts/lib/partyShared.ts builds the copies (pure, tested via src/lib/party/sharedDrift.test.ts)
 supabase/functions/party/        the Party Edge Function: handler.ts (pure request handling, unit-tested with a fake database in handler.test.ts) and index.ts (Deno wiring); API in supabase/README.md, "Party Edge Function"

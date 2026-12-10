@@ -28,6 +28,8 @@ interface SearchBarProps {
   actionLabel?: string
   /** With focusWhenEnabled: focus again whenever this changes while enabled (Party: each new turn of yours). */
   focusSignal?: string | null
+  /** Search only the species' own name, never a form word like "Mega" or "Galarian" (Party: see searchPokemon). */
+  speciesOnly?: boolean
 }
 
 const MAX_SUGGESTIONS = 8
@@ -37,7 +39,7 @@ const MAX_SUGGESTIONS = 8
  * can be submitted. Keyboard: type, ↑/↓ to move, Enter to guess, Esc to close.
  * Touch: tap a suggestion.
  */
-export function SearchBar({ pokedex, guessedIds, onGuess, disabled, doneText = 'You got it!', doneAction, doneWide, focusWhenEnabled, pickSound = true, placeholder = "Who's that Pokémon?", actionLabel = 'Guess', focusSignal }: SearchBarProps) {
+export function SearchBar({ pokedex, guessedIds, onGuess, disabled, doneText = 'You got it!', doneAction, doneWide, focusWhenEnabled, pickSound = true, placeholder = "Who's that Pokémon?", actionLabel = 'Guess', focusSignal, speciesOnly = false }: SearchBarProps) {
   const done = disabled && !!doneAction
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -56,7 +58,7 @@ export function SearchBar({ pokedex, guessedIds, onGuess, disabled, doneText = '
     const guessed = new Set(guessedIds)
     return pokedex.filter((p) => !guessed.has(p.id))
   }, [pokedex, guessedIds])
-  const suggestions = useMemo(() => searchPokemon(pool, query, MAX_SUGGESTIONS), [pool, query])
+  const suggestions = useMemo(() => searchPokemon(pool, query, MAX_SUGGESTIONS, speciesOnly), [pool, query, speciesOnly])
   const showList = open && suggestions.length > 0 && !disabled
 
   const choose = (pokemon: Pokemon) => {

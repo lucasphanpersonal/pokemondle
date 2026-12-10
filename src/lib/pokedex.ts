@@ -77,19 +77,48 @@ export function findGuessedByName(pokedex: readonly Pokemon[], guessedIds: reado
   return pokedex.find((p) => guessed.has(p.id) && squash(searchKey(p.name)) === q)
 }
 
+/** Party's search: the species' own name ("Ponyta" for Galarian Ponyta), and how much of the full name must be typed. */
+interface SpeciesEntry extends SearchEntry {
+  /** The full name, squashed ("galarianponyta"). */
+  full: string
+  /** A full-name match counts only once the query is this long: past the form word and 3 letters into the species. */
+  fullFrom: number
+}
+const speciesEntry = (p: Pokemon): SpeciesEntry => {
+  const species = entry(p.speciesName)
+  const full = squash(searchKey(p.name))
+  const at = Math.max(0, full.indexOf(species.fromWords[0]))
+  return { ...species, full, fullFrom: at + Math.min(3, species.fromWords[0].length) }
+}
+const SPECIES_KEYS: Map<Pokemon, SpeciesEntry> = new Map(POKEDEX.map((p) => [p, speciesEntry(p)]))
+
 /**
  * Pokémon whose name matches the query: an exact name first (so "Mew" + Enter guesses Mew, not
  * Mewtwo), then names starting with it, then names with a word starting with it, then any other
  * match. Ties keep Pokédex order.
+ *
+ * `speciesOnly` (Party): only the species' own name is searched, so "Ponyta" lists Ponyta and Galarian Ponyta but a
+ * form word ("Mega", "Galarian", "Gigantamax", "Wash") lists nothing: in Party a form word would be a list of answers. A
+ * form's full name still works once it is typed from its start past the form word ("Galarian Pon").
  */
-export function searchPokemon(pool: readonly Pokemon[], query: string, limit = 8): Pokemon[] {
+export function searchPokemon(pool: readonly Pokemon[], query: string, limit = 8, speciesOnly = false): Pokemon[] {
   const q = squash(searchKey(query))
   if (!q) return []
+  const exactFull: Pokemon[] = []
   const exact: Pokemon[] = []
   const starts: Pokemon[] = []
   const wordStarts: Pokemon[] = []
   const contains: Pokemon[] = []
   for (const p of pool) {
+    if (speciesOnly) {
+      const s = SPECIES_KEYS.get(p) ?? speciesEntry(p)
+      if (s.full === q) exactFull.push(p)
+      else if (s.fromWords[0] === q) exact.push(p)
+      else if (s.fromWords[0].startsWith(q) || (q.length >= s.fullFrom && s.full.startsWith(q))) starts.push(p)
+      else if (s.fromWords.some((w) => w.startsWith(q))) wordStarts.push(p)
+      else if (s.fromWords[0].includes(q)) contains.push(p)
+      continue
+    }
     // Matched with spaces taken out of both sides, so "farfetchd", "hooh" and "mrmime" all work.
     const { fromWords } = SEARCH_KEYS.get(p) ?? entry(p.name)
     if (fromWords[0] === q) exact.push(p)
@@ -97,5 +126,5 @@ export function searchPokemon(pool: readonly Pokemon[], query: string, limit = 8
     else if (fromWords.some((w) => w.startsWith(q))) wordStarts.push(p)
     else if (fromWords[0].includes(q)) contains.push(p)
   }
-  return [...exact, ...starts, ...wordStarts, ...contains].slice(0, limit)
+  return [...exactFull, ...exact, ...starts, ...wordStarts, ...contains].slice(0, limit)
 }

@@ -46,6 +46,35 @@ describe('searchPokemon', () => {
   })
 })
 
+describe('searchPokemon, species only (Party)', () => {
+  const names = (q: string) => searchPokemon(POKEDEX, q, 50, true).map((p) => p.name)
+  it('finds every form from the species name, the base form first', () => {
+    const ponyta = names('Ponyta')
+    expect(ponyta[0]).toBe('Ponyta')
+    expect(ponyta).toContain('Galarian Ponyta')
+    expect(names('chariz')).toEqual(expect.arrayContaining(['Charizard', 'Mega Charizard X', 'Gigantamax Charizard']))
+  })
+  it('lists nothing for a form word', () => {
+    for (const q of ['Mega', 'Galarian', 'Gigantamax', 'Alolan', 'Hisuian', 'Paldean', 'Gal', 'meg']) {
+      // Only Pokémon whose own species name has the letters (Meganium, Yanmega), never a form found by its form word.
+      for (const n of names(q)) expect(n.replace(/^(Mega|Galarian|Gigantamax|Alolan|Hisuian|Paldean) /, '').toLowerCase()).toContain(q.toLowerCase())
+    }
+    expect(names('Galarian')).toEqual([])
+    expect(names('Gigantamax')).toEqual([])
+  })
+  it('takes a full form name once it reaches into the species', () => {
+    expect(names('Galarian Po')).toEqual([])
+    expect(names('Galarian Pon')).toEqual(['Galarian Ponyta'])
+    expect(names('Galarian Ponyta')[0]).toBe('Galarian Ponyta')
+    expect(names('Mega Charizard X')[0]).toBe('Mega Charizard X')
+  })
+  it('keeps the usual spelling help', () => {
+    expect(names('mrmime')).toEqual(expect.arrayContaining(['Mr. Mime', 'Galarian Mr. Mime']))
+    expect(names('hooh')[0]).toBe('Ho-Oh')
+    expect(names('Mew')[0]).toBe('Mew')
+  })
+})
+
 describe('findGuessedByName', () => {
   const pikachu = POKEDEX.find((p) => p.name === 'Pikachu')!
   const mime = POKEDEX.find((p) => p.name === 'Mr. Mime')!
