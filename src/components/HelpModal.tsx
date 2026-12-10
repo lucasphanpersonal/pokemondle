@@ -136,8 +136,8 @@ export function HelpModal({ onClose }: HelpModalProps) {
         <p>
           <span className="inline-flex items-center gap-1.5 align-middle"><PixelBulb /><strong>Hints:</strong></span> stuck? Hints
           unlock as you guess, each more helpful than the last: after {hintAfter('rarity')} guesses whether it's Legendary,
-          Mythical or a Baby, after {hintAfter('gen')} its Gen, after {hintAfter('stats')} whether its base stat total is higher
-          or lower than each guess (▲▼), and after {hintAfter('letter')} the first letter of its name. Take them from the{' '}
+          Mythical or a Baby, after {hintAfter('gen')} its Gen (not in an Endless game limited to one Gen), after {hintAfter('stats')} whether its base stat total is higher
+          or lower than your guesses (▲▼, against the closest on each side), and after {hintAfter('letter')} the first letter of its name. Take them from the{' '}
           <strong>◀ HINT</strong> tab on the right edge of the screen (it shows the Gen once you take that one). Hints are
           optional and a hinted win still counts.
         </p>

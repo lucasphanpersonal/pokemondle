@@ -87,14 +87,20 @@ export default function App() {
   const [hintPromptOpen, setHintPromptOpen] = useState<{ game: string; hint: HintId } | null>(null)
   const promptHint: HintId | null =
     hintPromptOpen?.game === gameId ? hintPromptOpen.hint : pendingHint && canPrompt ? pendingHint : null
-  const closeHintPrompt = () => {
-    setHintPromptOpen(null)
-    const hints = [...new Set([...offeredHere, ...game.hintsReady, ...(promptHint ? [promptHint] : [])])]
+  // Records every hint ready now (and the one on screen) as offered, so none pops up again in this game.
+  const markOffered = (hint: HintId | null) => {
+    const hints = [...new Set([...offeredHere, ...game.hintsReady, ...(hint ? [hint] : [])])]
     const next = { ...hintOffered, [mode]: { game: gameId, hints } }
     setHintOffered(next)
     saveJson('hint-offered', next)
   }
+  const closeHintPrompt = () => {
+    setHintPromptOpen(null)
+    markOffered(promptHint)
+  }
   const takePromptHint = (hint: HintId) => {
+    // Saved now too, so a reload before the reply is read doesn't offer an older hint in its place.
+    markOffered(hint)
     setHintPromptOpen({ game: gameId, hint })
     game.takeHint(hint)
   }
