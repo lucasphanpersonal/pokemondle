@@ -492,9 +492,20 @@ If pokeapi.co is unreachable it falls back to PokéAPI's static mirror on GitHub
 (`PokeAPI/api-data`); set `POKEAPI_SOURCE=live` or `POKEAPI_SOURCE=mirror` to force one.
 Responses are cached in `scripts/.cache/`.
 
+Each entry holds: id, National Dex number, display name, species name (`speciesName`, the name without its form, e.g.
+"Vulpix" for Alolan Vulpix), types, generation, height, weight, colour, abilities, egg groups, evolution stage, form
+category, base stats (`stats` and `baseStatTotal`), the species' `rarity` (`normal`, `baby`, `legendary`, `mythical`),
+`genderless`, `evolvesBy` (how it evolves further: `stone`, `trade`, `happiness`), `singleStage` (its species has no
+evolution family) and `famousMoves` (which of ten iconic moves it can learn in any game: Surf, Fly, Cut, Flash,
+Earthquake, Thunderbolt, Ice Beam, Flamethrower, Psychic, Solar Beam). The last six feed Party categories and Daily /
+Endless hints.
+
 Known data quirks:
 - Colour comes from the species, so forms share it (Alolan Vulpix is listed as Brown, like Vulpix).
 - Eternamax Eternatus has no official weight and is stored as 0.
+- Rarity, genderless and evolution methods come from the species, so forms share them (Galarian Slowpoke is listed as
+  evolving by trade, like Slowpoke). Megas and G-Max never evolve, so their `evolvesBy` is empty.
+- Forms with no move or ability data on PokéAPI yet use their base species' moves or abilities.
 
 ## Turning form categories on or off
 

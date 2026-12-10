@@ -6,8 +6,14 @@ import {
   type ApiPokemonForm,
   categorize,
   displayName,
+  evolutionMethods,
   evolutionStage,
+  famousMoves,
   generationNumber,
+  isSingleStage,
+  rarityOf,
+  baseStats,
+  baseStatTotal,
   idFromUrl,
   sortedTypes,
 } from './transform.ts'
@@ -137,5 +143,60 @@ describe('eggGroupNames', () => {
   })
   it('falls back to Undiscovered when none are listed', () => {
     expect(eggGroupNames(groups())).toEqual(['Undiscovered'])
+  })
+})
+
+describe('evolutionMethods', () => {
+  const detail = (trigger: string, item: string | null = null, min_happiness: number | null = null) => ({
+    trigger: ref(trigger),
+    item: item ? ref(item) : null,
+    min_happiness,
+  })
+  const node = (name: string, details: ReturnType<typeof detail>[], ...next: ApiEvolutionNode[]): ApiEvolutionNode => ({
+    species: ref(name),
+    evolves_to: next,
+    evolution_details: details,
+  })
+
+  it('reads stone, trade and happiness from the next stage', () => {
+    const chain = node('eevee', [], node('vaporeon', [detail('use-item', 'water-stone')]), node('espeon', [detail('level-up', null, 160)]))
+    expect(evolutionMethods(chain, 'eevee')).toEqual(['stone', 'happiness'])
+    expect(evolutionMethods(chain, 'vaporeon')).toEqual([])
+    const gastly = node('gastly', [], node('haunter', [detail('level-up')], node('gengar', [detail('trade')])))
+    expect(evolutionMethods(gastly, 'haunter')).toEqual(['trade'])
+    expect(evolutionMethods(gastly, 'gastly')).toEqual([])
+  })
+  it('ignores items that are not stones', () => {
+    const chain = node('applin', [], node('flapple', [detail('use-item', 'tart-apple')]))
+    expect(evolutionMethods(chain, 'applin')).toEqual([])
+  })
+  it('throws when the species is missing', () => {
+    expect(() => evolutionMethods(node('bulbasaur', []), 'pikachu')).toThrow()
+  })
+})
+
+describe('species and stat helpers', () => {
+  it('maps rarity flags, mythical first', () => {
+    const flags = { is_baby: false, is_legendary: false, is_mythical: false, gender_rate: 4 }
+    expect(rarityOf(flags)).toBe('normal')
+    expect(rarityOf({ ...flags, is_baby: true })).toBe('baby')
+    expect(rarityOf({ ...flags, is_legendary: true })).toBe('legendary')
+    expect(rarityOf({ ...flags, is_legendary: true, is_mythical: true })).toBe('mythical')
+  })
+  it('spots a family of one', () => {
+    expect(isSingleStage({ species: ref('tauros'), evolves_to: [] })).toBe(true)
+    expect(isSingleStage({ species: ref('pichu'), evolves_to: [{ species: ref('pikachu'), evolves_to: [] }] })).toBe(false)
+  })
+  it('reads all six base stats and their total', () => {
+    const names = ['hp', 'attack', 'defense', 'special-attack', 'special-defense', 'speed']
+    const p = mon({ name: 'x', stats: names.map((n, i) => ({ base_stat: 10 * (i + 1), stat: ref(n) })) })
+    expect(baseStats(p)).toEqual({ hp: 10, attack: 20, defense: 30, spAttack: 40, spDefense: 50, speed: 60 })
+    expect(baseStatTotal(p)).toBe(210)
+    expect(() => baseStats(mon({ name: 'y' }))).toThrow()
+  })
+  it('keeps only the famous moves, in list order', () => {
+    const p = mon({ name: 'x', moves: ['tackle', 'surf', 'solar-beam', 'fly'].map((m) => ({ move: ref(m) })) })
+    expect(famousMoves(p)).toEqual(['Surf', 'Fly', 'Solar Beam'])
+    expect(famousMoves(mon({ name: 'y' }))).toEqual([])
   })
 })
