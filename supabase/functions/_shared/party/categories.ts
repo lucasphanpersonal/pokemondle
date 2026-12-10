@@ -128,8 +128,10 @@ const firstLetter = (p: Pokemon): string => nameLetters(p).charAt(0).toUpperCase
 
 /** Columns a part counts as: a two-type pair checks both type columns, and 4× weak is about as hard as a pair. */
 const kindColumns = (kind: PartKind): number => (kind === 'pair' || kind === 'weak4' ? 2 : 1)
-/** Baby is a small pool (about 20), so like a pair it counts as two columns and is dealt in Medium and Hard. */
-/** Ultra Beasts (11) count as two and Eeveelutions (8) as three, so they are dealt alone in Hard and Expert. */
+/**
+ * Small pools count as more columns, so they are dealt in the tiers whose pools fit them: Baby (about 20) and Ultra
+ * Beasts (11) count as two, like a pair; Eeveelutions (8) as three, so they are dealt alone in Expert.
+ */
 function partColumns(part: Part): number {
   if (part.kind === 'rarity' && part.value === 'baby') return 2
   if (part.kind === 'group') return GROUP_COLUMNS[part.value] ?? 1

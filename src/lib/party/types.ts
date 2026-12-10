@@ -32,8 +32,8 @@ export type RegionValue = 'Alolan' | 'Galarian' | 'Hisuian'
 /** long: 10+ letters; double: the same letter twice in a row; spaced: a space or hyphen; endsE: ends in E. */
 export type NameValue = 'long' | 'double' | 'spaced' | 'endsE'
 export type RarityValue = 'legendary' | 'mythical' | 'baby' | 'pseudo'
-/** stone, trade, happiness: evolves further that way; none: its species has no evolution family. */
 export type GroupValue = 'starter' | 'fossil' | 'ultraBeast' | 'paradox' | 'eeveelution'
+/** stone, trade, happiness: evolves further that way; none: its species has no evolution family. */
 export type EvoValue = 'stone' | 'trade' | 'happiness' | 'none'
 
 /** One condition of a category. Plain data, so it can be stored and sent as JSON. */
