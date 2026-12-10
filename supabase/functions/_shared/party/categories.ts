@@ -710,13 +710,31 @@ export function dealDeck(
   let previous = new Set<string>()
   for (let i = 0; i < size; i++) {
     const tier = tierForRound(startTier.fromRound + i)
-    const deal = dealOne(tier, players, dataset, byKind, seen, previous, rng)
+    // The game's first round is never a chain: a bare "Chain" lets the very first answer be any Pokémon at all.
+    const deal = dealOne(tier, players, dataset, byKind, seen, previous, rng, i === 0)
     if (!deal) throw new Error(`Could not deal a ${tier.id} category for ${players} players`)
     seen.add(categoryKey(deal.category))
     previous = new Set(deal.category.map(partKey))
     deck.push({ round: i + 1, tier: tier.id, ...deal })
   }
   return deck
+}
+
+const isFormPart = (part: Part): boolean => part.kind === 'form' || part.kind === 'region'
+
+/** A category the tier's pairMinPool applies to: a two-type pair, or a form with a type ("Mega, Dragon type"). */
+export const smallPairing = (category: Category): boolean =>
+  category.some((p) => p.kind === 'pair') || (category.some(isFormPart) && category.some((p) => p.kind === 'type'))
+
+/**
+ * With chance formTypeChance, a form part drawn alone (or with room left) gets a type: "Galarian" becomes "Galarian,
+ * Psychic type". Only where the tier deals two columns or more; the pool rule then judges the result as usual.
+ */
+function withFormType(category: Part[] | null, tier: TierConfig, byKind: Map<PartKind, Part[]>, rng: () => number): Part[] | null {
+  if (!category || category.length !== 1 || !isFormPart(category[0]) || !tier.columns.some((c) => c >= 2)) return category
+  const types = byKind.get('type')
+  if (!types?.length || rng() >= PARTY_CONFIG.formTypeChance) return category
+  return sortParts([category[0], pick(types, rng)])
 }
 
 /** Whether dropping some part of a multi-part category would leave the same answers. */
@@ -732,6 +750,7 @@ function dealOne(
   seen: ReadonlySet<string>,
   previous: ReadonlySet<string>,
   rng: () => number,
+  noChain = false,
 ): { category: Category; pool: number } | null {
   const floor = poolFloorFor(tier, players)
   // Strictest first; each level loosens one rule.
@@ -742,13 +761,13 @@ function dealOne(
   ]
   for (const level of levels) {
     for (let attempt = 0; attempt < PARTY_CONFIG.dealAttempts; attempt++) {
-      const category = drawCategory(byKind, pick(tier.columns, rng), rng, tier.kindWeights)
-      if (!category || seen.has(categoryKey(category))) continue
+      const category = withFormType(drawCategory(byKind, pick(tier.columns, rng), rng, tier.kindWeights), tier, byKind, rng)
+      if (!category || seen.has(categoryKey(category)) || (noChain && isChain(category))) continue
       if (!level.backToBack && category.some((p) => previous.has(partKey(p)))) continue
       const pool = poolOf(category, dataset)
       // A chain lets only about one answer in chainPoolDivisor through on a turn, so it is judged on that share.
       const judged = isChain(category) ? Math.floor(pool / PARTY_CONFIG.chainPoolDivisor) : pool
-      const min = level === levels[0] && tier.pairMinPool !== undefined && category.some((p) => p.kind === 'pair')
+      const min = level === levels[0] && tier.pairMinPool !== undefined && smallPairing(category)
         ? Math.max(floor, Math.min(tier.minPool, tier.pairMinPool))
         : level.min
       if (judged < min || judged > level.max) continue
