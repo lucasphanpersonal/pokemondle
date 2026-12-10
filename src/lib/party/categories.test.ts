@@ -121,6 +121,25 @@ describe('partFits (one test per part)', () => {
     ['name: ends in E', { kind: 'name', value: 'endsE' }, byName('Weedle'), true],
     ['name: ends in an accented e', { kind: 'name', value: 'endsE' }, byName('Flabébé'), true],
     ['name: ends in something else', { kind: 'name', value: 'endsE' }, charizard, false],
+    ['legendary', { kind: 'rarity', value: 'legendary' }, byName('Mewtwo'), true],
+    ['legendary: forms share it', { kind: 'rarity', value: 'legendary' }, byName('Mega Mewtwo X'), true],
+    ['legendary, not mythical', { kind: 'rarity', value: 'legendary' }, byName('Mew'), false],
+    ['mythical', { kind: 'rarity', value: 'mythical' }, byName('Mew'), true],
+    ['baby', { kind: 'rarity', value: 'baby' }, byName('Pichu'), true],
+    ['baby, not', { kind: 'rarity', value: 'baby' }, byName('Pikachu'), false],
+    ['pseudo-legendary line: first stage', { kind: 'rarity', value: 'pseudo' }, byName('Dratini'), true],
+    ['pseudo-legendary line: a form', { kind: 'rarity', value: 'pseudo' }, byName('Hisuian Goodra'), true],
+    ['pseudo-legendary line: not a legendary', { kind: 'rarity', value: 'pseudo' }, byName('Mewtwo'), false],
+    ['move', { kind: 'move', value: 'Surf' }, byName('Lapras'), true],
+    ['move, wrong', { kind: 'move', value: 'Surf' }, charizard, false],
+    ['evo: stone', { kind: 'evo', value: 'stone' }, byName('Pikachu'), true],
+    ['evo: stone is how it evolves, not how it was made', { kind: 'evo', value: 'stone' }, byName('Raichu'), false],
+    ['evo: trade', { kind: 'evo', value: 'trade' }, byName('Haunter'), true],
+    ['evo: happiness', { kind: 'evo', value: 'happiness' }, byName('Golbat'), true],
+    ['evo: none', { kind: 'evo', value: 'none' }, byName('Tauros'), true],
+    ['evo: none, a final stage still has a line', { kind: 'evo', value: 'none' }, charizard, false],
+    ['genderless', { kind: 'gender', value: 'none' }, byName('Magnemite'), true],
+    ['genderless, not', { kind: 'gender', value: 'none' }, charizard, false],
   ]
   for (const [name, part, pokemon, expected] of cases) {
     it(name, () => expect(partFits(part, pokemon)).toBe(expected))
@@ -227,6 +246,16 @@ describe('checkAnswer and its reasons', () => {
       [{ kind: 'name', value: 'double' }, 'Charmander has no double letter'],
       [{ kind: 'name', value: 'spaced' }, 'Charmander has no space or hyphen'],
       [{ kind: 'name', value: 'endsE' }, "Charmander doesn't end in E"],
+      [{ kind: 'rarity', value: 'legendary' }, "Charmander isn't Legendary"],
+      [{ kind: 'rarity', value: 'mythical' }, "Charmander isn't Mythical"],
+      [{ kind: 'rarity', value: 'baby' }, "Charmander isn't a Baby Pokémon"],
+      [{ kind: 'rarity', value: 'pseudo' }, "Charmander isn't from a pseudo-legendary line"],
+      [{ kind: 'move', value: 'Surf' }, "Charmander can't learn Surf"],
+      [{ kind: 'evo', value: 'stone' }, "Charmander doesn't evolve with a stone"],
+      [{ kind: 'evo', value: 'trade' }, "Charmander doesn't evolve by trade"],
+      [{ kind: 'evo', value: 'happiness' }, "Charmander doesn't evolve by happiness"],
+      [{ kind: 'evo', value: 'none' }, 'Charmander has an evolution family'],
+      [{ kind: 'gender', value: 'none' }, "Charmander isn't genderless"],
     ]
     for (const [part, text] of reasons) expect(reasonFor([part], 'Charmander')).toBe(text)
     expect(reasonFor([{ kind: 'name', value: 'long' }], 'Pikachu')).toBe('Pikachu has fewer than 10 letters')
@@ -275,6 +304,19 @@ describe('labels', () => {
         { kind: 'gen', value: 4 },
       ]),
     ).toBe('a Gen 4 Pokémon weak to Ice and starting with S')
+    expect(categorySentence([{ kind: 'rarity', value: 'legendary' }])).toBe('a Legendary Pokémon')
+    expect(categorySentence([{ kind: 'rarity', value: 'baby' }])).toBe('a Baby Pokémon')
+    expect(categorySentence([{ kind: 'rarity', value: 'pseudo' }])).toBe('a Pokémon from a pseudo-legendary line')
+    expect(categorySentence([{ kind: 'gender', value: 'none' }])).toBe('a Genderless Pokémon')
+    expect(categorySentence([{ kind: 'move', value: 'Surf' }])).toBe('a Pokémon able to learn Surf')
+    expect(categorySentence([{ kind: 'evo', value: 'stone' }])).toBe('a Pokémon evolving with a stone')
+    expect(
+      categorySentence([
+        { kind: 'evo', value: 'none' },
+        { kind: 'move', value: 'Fly' },
+        { kind: 'size', value: 'tall' },
+      ]),
+    ).toBe('an over 2 m Pokémon with no evolution line and able to learn Fly')
   })
   it('gives each part chip text', () => {
     expect(categoryParts([{ kind: 'size', value: 'tiny' }])).toEqual(['Under 0.5 m'])
@@ -283,6 +325,13 @@ describe('labels', () => {
     expect(categoryParts([{ kind: 'weak4', value: 'Ice' }])).toEqual(['4× weak to Ice'])
     expect(categoryParts([{ kind: 'region', value: 'Hisuian' }])).toEqual(['Hisuian form'])
     expect(categoryParts([{ kind: 'name', value: 'spaced' }])).toEqual(['Space or hyphen in name'])
+    expect(categoryParts([{ kind: 'rarity', value: 'pseudo' }, { kind: 'type', value: 'Dragon' }])).toEqual(['Dragon type', 'Pseudo-legendary line'])
+    expect(categoryParts([{ kind: 'move', value: 'Ice Beam' }])).toEqual(['Can learn Ice Beam'])
+    expect(categoryParts([{ kind: 'evo', value: 'none' }])).toEqual(["Doesn't evolve"])
+    expect(categoryParts([{ kind: 'gender', value: 'none' }])).toEqual(['Genderless'])
+    // Baby is a small pool, so it counts as two columns, like a pair.
+    expect(categoryColumns([{ kind: 'rarity', value: 'baby' }])).toBe(2)
+    expect(categoryColumns([{ kind: 'rarity', value: 'legendary' }])).toBe(1)
   })
 })
 
@@ -305,7 +354,7 @@ describe('part catalog', () => {
   it('offers every kind and leaves out rare abilities', () => {
     const catalog = partCatalog(dex)
     const kinds = new Set(catalog.map((p) => p.kind))
-    const all = ['type', 'pure', 'pair', 'gen', 'color', 'stage', 'form', 'eggGroup', 'ability', 'size', 'weak', 'weak4', 'immune', 'region', 'letter', 'name']
+    const all = ['type', 'pure', 'pair', 'gen', 'color', 'stage', 'form', 'eggGroup', 'ability', 'size', 'weak', 'weak4', 'immune', 'region', 'letter', 'name', 'rarity', 'move', 'evo', 'gender']
     for (const kind of all) {
       expect(kinds.has(kind as Part['kind'])).toBe(true)
     }
