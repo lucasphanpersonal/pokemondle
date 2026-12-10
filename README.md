@@ -49,7 +49,8 @@ white chips for Stage, Gen, colour (with a swatch), ability, size, form, region,
 (Legendary, Mythical, Baby, Pseudo-legendary line), Genderless, evolution method, famous move and group (Starter
 line, Fossil, Ultra Beast, Paradox, Eeveelution, Split evolution line, Multiple Megas), a "Chain: R…" chip for a chain round (the letter the next answer
 must start with, "any letter" at a round's start or a dead end), and a
-white "Weak to" / "4× weak to" / "Immune to" / "Resists" / "4× resists" chip beside a type label for a matchup), right under it the timer and a text box with
+white "Weak to" / "Immune to" / "Resists" chip before a type label for a matchup, and after it a chip with the damage
+that counts: "2× or 4×", "4× only", "½× or ¼×, not immune" or "¼× only"), right under it the timer and a text box with
 the turn ("Your turn! Name a Fire type, Stage 2!" or "Misty's turn: …"), then the shared search box (its suggestions are
 never filtered to the category, and search only the Pokémon's own species name, `speciesOnly` in `searchPokemon`: "Ponyta"
 lists Ponyta and Galarian Ponyta, but a form word like "Mega", "Galarian" or "Gigantamax" lists no forms (only species whose own name has those letters, like Meganium), since in Party it

@@ -41,12 +41,12 @@ export function PartyHelpModal({ onClose }: PartyHelpModalProps) {
           <ul className="mt-2 space-y-2">
             <li>a type, a <strong>Monotype</strong> (one type only) or two types together</li>
             <li>
-              a weakness: <strong>Weak to Ice</strong> (2× or 4×), <strong>4× weak to Ice</strong> or{' '}
+              a weakness: <strong>Weak to Ice (2× or 4×)</strong>, <strong>Weak to Ice (4× only)</strong> or{' '}
               <strong>Immune to Ground</strong>. Only types count, so an ability like Levitate doesn't make a Pokémon immune.
             </li>
             <li>
-              a resistance: <strong>Resists Fire</strong> (½× or ¼×, but not immune) or <strong>4× resists Fire</strong> (¼×,
-              like a Grass and Bug type against Grass)
+              a resistance: <strong>Resists Fire (½× or ¼×, not immune)</strong> or <strong>Resists Fire (¼× only)</strong>, like a
+              Grass and Bug type against Grass. An immune Pokémon never counts as resisting.
             </li>
             <li>Gen, colour, evolution stage, egg group, ability or size</li>
             <li>a form: Mega, Regional, G-Max, or a region&apos;s forms (Alolan, Galarian, Hisuian)</li>

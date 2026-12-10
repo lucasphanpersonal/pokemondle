@@ -44,11 +44,18 @@ function WordChip({ text, swatch }: { text: string; swatch?: string }) {
 }
 
 /** The words before the type on a matchup chip ("Weak to" + the ICE label). */
-const MATCHUP_WORDS = { weak: 'Weak to', weak4: '4× weak to', immune: 'Immune to', resist: 'Resists', resist4: '4× resists' } as const
+const MATCHUP_WORDS = { weak: 'Weak to', weak4: 'Weak to', immune: 'Immune to', resist: 'Resists', resist4: 'Resists' } as const
+/** The damage that counts, after the type, so nobody has to guess whether 4× or immune is in ("2× or 4×"). */
+const MATCHUP_NOTE: Partial<Record<keyof typeof MATCHUP_WORDS, string>> = {
+  weak: '2× or 4×',
+  weak4: '4× only',
+  resist: '½× or ¼×, not immune',
+  resist4: '¼× only',
+}
 
 /**
  * One part of the category as its chip(s). A monotype is "MONOTYPE" + the type; a pair is both types; a matchup is its
- * words + the type ("Weak to" ICE).
+ * words + the type + the damage that counts ("Weak to" ICE "2× or 4×").
  */
 /** A chain's chip: the letter to use, "any letter", or just "Chain" where no turn is being played (the game over screen). */
 const chainChip = (chainLetter: string | null | undefined): string =>
@@ -92,6 +99,7 @@ function PartChip({ part, chainLetter }: { part: Part; chainLetter?: string | nu
         <>
           <WordChip text={MATCHUP_WORDS[part.kind]} />
           <TypeChip type={part.value} />
+          {MATCHUP_NOTE[part.kind] && <WordChip text={MATCHUP_NOTE[part.kind]!} />}
         </>
       )
       break
@@ -99,7 +107,7 @@ function PartChip({ part, chainLetter }: { part: Part; chainLetter?: string | nu
       body = <WordChip text={label} />
   }
   return (
-    <li className="flex items-center gap-1.5 sm:gap-2" data-part={part.kind}>
+    <li className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2" data-part={part.kind}>
       <span className="sr-only">{label}</span>
       {body}
     </li>

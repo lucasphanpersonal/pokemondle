@@ -292,9 +292,11 @@ describe('checkAnswer and its reasons', () => {
       [{ kind: 'group', value: 'splitEvo' }, "Charmander isn't from a split evolution line"],
       [{ kind: 'group', value: 'multiMega' }, "Charmander doesn't have multiple Megas"],
       [{ kind: 'resist', value: 'Water' }, "Charmander doesn't resist Water"],
-      [{ kind: 'resist4', value: 'Grass' }, "Charmander isn't 4× resistant to Grass"],
+      [{ kind: 'resist4', value: 'Grass' }, "Charmander doesn't take ¼× from Grass"],
     ]
     expect(reasonFor([{ kind: 'group', value: 'starter' }], 'Pikachu')).toBe("Pikachu isn't from a starter line")
+    // Resists means ½× or ¼×: an immune Pokémon doesn't count, and the reason says why.
+    expect(reasonFor([{ kind: 'resist', value: 'Poison' }], 'Magnemite')).toBe('Magnemite is immune to Poison, not resistant')
     for (const [part, text] of reasons) expect(reasonFor([part], 'Charmander')).toBe(text)
     expect(reasonFor([{ kind: 'name', value: 'long' }], 'Pikachu')).toBe('Pikachu has fewer than 10 letters')
     // Name parts talk about the species name, which is what they check.
@@ -328,11 +330,11 @@ describe('labels', () => {
         { kind: 'gen', value: 3 },
       ]),
     ).toBe('a Ghost type, Gen 3 with Levitate')
-    expect(categorySentence([{ kind: 'weak', value: 'Ice' }])).toBe('a Pokémon weak to Ice')
-    expect(categorySentence([{ kind: 'weak4', value: 'Ice' }])).toBe('a Pokémon 4× weak to Ice')
+    expect(categorySentence([{ kind: 'weak', value: 'Ice' }])).toBe('a Pokémon weak to Ice (2× or 4×)')
+    expect(categorySentence([{ kind: 'weak4', value: 'Ice' }])).toBe('a Pokémon weak to Ice (4× only)')
     expect(categorySentence([{ kind: 'immune', value: 'Ground' }])).toBe('a Pokémon immune to Ground')
-    expect(categorySentence([{ kind: 'resist', value: 'Fire' }])).toBe('a Pokémon resistant to Fire')
-    expect(categorySentence([{ kind: 'resist4', value: 'Grass' }])).toBe('a Pokémon 4× resistant to Grass')
+    expect(categorySentence([{ kind: 'resist', value: 'Fire' }])).toBe('a Pokémon resistant to Fire (½× or ¼×, not immune)')
+    expect(categorySentence([{ kind: 'resist4', value: 'Grass' }])).toBe('a Pokémon resistant to Grass (¼× only)')
     expect(categorySentence([{ kind: 'group', value: 'splitEvo' }, { kind: 'gen', value: 2 }])).toBe('a Gen 2 Pokémon from a split evolution line')
     expect(categorySentence([{ kind: 'group', value: 'multiMega' }])).toBe('a Pokémon with multiple Megas')
     expect(categorySentence([{ kind: 'region', value: 'Alolan' }])).toBe('an Alolan form Pokémon')
@@ -345,7 +347,7 @@ describe('labels', () => {
         { kind: 'weak', value: 'Ice' },
         { kind: 'gen', value: 4 },
       ]),
-    ).toBe('a Gen 4 Pokémon weak to Ice and starting with S')
+    ).toBe('a Gen 4 Pokémon weak to Ice (2× or 4×) and starting with S')
     expect(categorySentence([{ kind: 'rarity', value: 'legendary' }])).toBe('a Legendary Pokémon')
     expect(categorySentence([{ kind: 'rarity', value: 'baby' }])).toBe('a Baby Pokémon')
     expect(categorySentence([{ kind: 'rarity', value: 'pseudo' }])).toBe('a Pokémon from a pseudo-legendary line')
@@ -367,9 +369,9 @@ describe('labels', () => {
     expect(categoryParts([{ kind: 'size', value: 'tiny' }])).toEqual(['Under 0.5 m'])
     expect(categoryParts([{ kind: 'form', value: 'gmax' }])).toEqual(['G-Max'])
     expect(categoryParts([{ kind: 'eggGroup', value: 'Water 1' }])).toEqual(['Water 1 egg group'])
-    expect(categoryParts([{ kind: 'weak4', value: 'Ice' }])).toEqual(['4× weak to Ice'])
-    expect(categoryParts([{ kind: 'resist', value: 'Fire' }])).toEqual(['Resists Fire'])
-    expect(categoryParts([{ kind: 'resist4', value: 'Grass' }])).toEqual(['4× resists Grass'])
+    expect(categoryParts([{ kind: 'weak4', value: 'Ice' }])).toEqual(['Weak to Ice (4× only)'])
+    expect(categoryParts([{ kind: 'resist', value: 'Fire' }])).toEqual(['Resists Fire (½× or ¼×, not immune)'])
+    expect(categoryParts([{ kind: 'resist4', value: 'Grass' }])).toEqual(['Resists Grass (¼× only)'])
     expect(categoryParts([{ kind: 'group', value: 'splitEvo' }])).toEqual(['Split evolution line'])
     expect(categoryParts([{ kind: 'group', value: 'multiMega' }])).toEqual(['Multiple Megas'])
     expect(categoryParts([{ kind: 'region', value: 'Hisuian' }])).toEqual(['Hisuian form'])
