@@ -320,7 +320,7 @@ export function GameScreen({ view, onAnswer, onMiss, onLeave, onTimeUp, busy, er
     if (!queue.ids.length) return
     const pick = pickFromQueue(queue.ids, (id) => {
       const p = POKEDEX_BY_ID.get(id)
-      return p ? checkLocally(view.category, p, view.answers, POKEDEX_BY_ID) : null
+      return p ? checkLocally(view.category, p, view.answers, POKEDEX_BY_ID, POKEDEX) : null
     })
     setQueue({ ...queue, ids: pick.rest })
     const note = droppedNote(pick.dropped)
@@ -346,7 +346,7 @@ export function GameScreen({ view, onAnswer, onMiss, onLeave, onTimeUp, busy, er
       return 'ok'
     }
     if (!live) return 'game-over'
-    const check = checkLocally(view.category, pokemon, view.answers, POKEDEX_BY_ID)
+    const check = checkLocally(view.category, pokemon, view.answers, POKEDEX_BY_ID, POKEDEX)
     if (!check.ok) {
       showWrong(check.reason, turnKey)
       // The room sees it too (display only; queued answers dropped at the turn's start are never sent, so never shown).
@@ -400,6 +400,7 @@ export function GameScreen({ view, onAnswer, onMiss, onLeave, onTimeUp, busy, er
               round={view.round}
               left={view.left}
               turnTime={view.turnTime}
+              chainLetter={view.chainLetter ?? null}
               headingRef={headingRef}
             />
           </div>

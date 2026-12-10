@@ -46,6 +46,7 @@ const KIND_ORDER: readonly PartKind[] = [
   'evo',
   'move',
   'letter',
+  'chain',
   'name',
 ]
 
@@ -190,6 +191,9 @@ export function partFits(part: Part, p: Pokemon): boolean {
       return p.genderless
     case 'group':
       return PARTY_CONFIG.groupDex[part.value].includes(p.dexNumber)
+    case 'chain':
+      // The letter depends on the answer before, so it is checked by checkAnswer (with chainLetter), not here.
+      return true
   }
 }
 
@@ -266,6 +270,8 @@ export function partLabel(part: Part): string {
       return 'Genderless'
     case 'group':
       return GROUP_LABEL[part.value]
+    case 'chain':
+      return 'Chain'
   }
 }
 
@@ -293,6 +299,8 @@ function tailPhrase(part: Part): string | null {
       return part.value === 'pseudo' ? 'from a pseudo-legendary line' : null
     case 'group':
       return part.value === 'starter' ? 'from a starter line' : null
+    case 'chain':
+      return 'starting with the last letter of the answer before'
     case 'move':
       return `able to learn ${part.value}`
     case 'evo':
@@ -320,9 +328,11 @@ function partPhrase(part: Part): string {
  * The category as a phrase for the turn prompt: "a Fire type, Stage 2", "a Blue Pokémon", "a Pokémon with Levitate",
  * "a Gen 4 Pokémon weak to Ice and starting with S".
  */
-export function categorySentence(category: Category): string {
+export function categorySentence(category: Category, letter: string | null = null): string {
   const parts = sortParts(category)
-  const tails = parts.map(tailPhrase).filter((t): t is string => t !== null)
+  const tails = parts
+    .map((p) => (p.kind === 'chain' ? (letter ? `starting with ${letter}` : 'starting with any letter') : tailPhrase(p)))
+    .filter((t): t is string => t !== null)
   const rest = parts.filter((p) => tailPhrase(p) === null)
   const hasTyping = rest.some((p) => p.kind === 'type' || p.kind === 'pure' || p.kind === 'pair')
   let text = rest.map(partPhrase).join(', ')
@@ -377,6 +387,8 @@ function failReason(part: Part, p: Pokemon): string {
       return `${name} doesn't ${EVO_LABEL[part.value].replace(/^Evolves/, 'evolve')}`
     case 'gender':
       return `${name} isn't genderless`
+    case 'chain':
+      return `${p.speciesName} doesn't follow the chain` // checkAnswer gives the letter instead
     case 'group':
       return part.value === 'starter'
         ? `${name} isn't from a starter line`
@@ -402,12 +414,47 @@ function nameFailReason(value: NameValue, speciesName: string): string {
  * (pokemon ids said this round; another form of the same species doesn't count). The first part that fails is
  * reported, in display order; "already said" comes last.
  */
-export function checkAnswer(category: Category, pokemon: Pokemon, usedIds: ReadonlySet<number>): AnswerCheck {
+export function checkAnswer(
+  category: Category,
+  pokemon: Pokemon,
+  usedIds: ReadonlySet<number>,
+  letter: string | null = null,
+): AnswerCheck {
   for (const part of sortParts(category)) {
     if (!partFits(part, pokemon)) return { ok: false, why: 'part', part, reason: failReason(part, pokemon) }
   }
+  const chain = letter ? category.find((p) => p.kind === 'chain') : undefined
+  if (chain && letter && firstLetter(pokemon) !== letter) {
+    return { ok: false, why: 'part', part: chain, reason: `${pokemon.speciesName} doesn't start with ${letter}` }
+  }
   if (usedIds.has(pokemon.id)) return { ok: false, why: 'used', reason: `${pokemon.name} was already said` }
   return { ok: true }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Chain
+
+/** Whether the category is a chain: each answer starts with the last letter of the answer before it. */
+export const isChain = (category: Category): boolean => category.some((p) => p.kind === 'chain')
+
+/** Last letter of the species name, upper case ("E" for Mr. Mime, "Z" for Porygon-Z). */
+export const lastLetter = (p: Pokemon): string => nameLetters(p).slice(-1).toUpperCase()
+
+/**
+ * The letter a chain category's next answer must start with: the last letter of `previous` (the round's latest answer).
+ * Null when the category isn't a chain, nobody has answered this round yet, or the letter is a dead end (nothing unsaid
+ * that fits starts with it): then any letter will do, and the chain starts again from the next answer.
+ * `checkAnswer`, `answersLeft`, `unusedEntries` and `alsoFit` take the result as their `letter`.
+ */
+export function chainLetter(
+  category: Category,
+  dataset: readonly Pokemon[],
+  usedIds: ReadonlySet<number>,
+  previous: Pokemon | null | undefined,
+): string | null {
+  if (!previous || !isChain(category)) return null
+  const letter = lastLetter(previous)
+  return unusedEntries(category, dataset, usedIds).some((p) => firstLetter(p) === letter) ? letter : null
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -475,13 +522,22 @@ export function fittingEntries(category: Category, dataset: readonly Pokemon[]):
 }
 
 /** Every entry that fits and isn't in `usedIds`, in dataset order (so base forms come first). */
-export function unusedEntries(category: Category, dataset: readonly Pokemon[], usedIds: ReadonlySet<number>): Pokemon[] {
-  return fittingEntries(category, dataset).filter((p) => !usedIds.has(p.id))
+export function unusedEntries(
+  category: Category,
+  dataset: readonly Pokemon[],
+  usedIds: ReadonlySet<number>,
+  letter: string | null = null,
+): Pokemon[] {
+  return fittingEntries(category, dataset).filter((p) => !usedIds.has(p.id) && (!letter || firstLetter(p) === letter))
 }
 
-/** "N left": entries that still fit and haven't been said. */
-export const answersLeft = (category: Category, dataset: readonly Pokemon[], usedIds: ReadonlySet<number>): number =>
-  unusedEntries(category, dataset, usedIds).length
+/** "N left": entries that still fit (with a chain's letter, those starting with it) and haven't been said. */
+export const answersLeft = (
+  category: Category,
+  dataset: readonly Pokemon[],
+  usedIds: ReadonlySet<number>,
+  letter: string | null = null,
+): number => unusedEntries(category, dataset, usedIds, letter).length
 
 /** A few answers nobody said, for "Also fit". The seed makes the pick repeatable. */
 export function alsoFit(
@@ -490,8 +546,9 @@ export function alsoFit(
   usedIds: ReadonlySet<number>,
   seed: number | string,
   count: number = PARTY_CONFIG.alsoFitCount,
+  letter: string | null = null,
 ): Pokemon[] {
-  const rest = unusedEntries(category, dataset, usedIds)
+  const rest = unusedEntries(category, dataset, usedIds, letter)
   const rng = mulberry32(hashString(`party-alsofit:${seed}`))
   shuffle(rest, rng)
   return rest.slice(0, count)
@@ -551,6 +608,7 @@ function buildCatalog(dataset: readonly Pokemon[]): Part[] {
     ...EVOS.map((value): Part => ({ kind: 'evo', value })),
     { kind: 'gender', value: 'none' },
     ...GROUPS.map((value): Part => ({ kind: 'group', value })),
+    { kind: 'chain', value: 'last' },
   ]
   // Drop parts nobody fits, and parts too rare to be a fair category (the index is registered already).
   const minPool: Partial<Record<PartKind, number>> = {
@@ -594,7 +652,7 @@ const TYPING_KINDS: ReadonlySet<PartKind> = new Set(['type', 'pure', 'pair', 'we
  * regional form, so it doesn't go with a form part.
  */
 export const partFamily = (part: Part): string =>
-  TYPING_KINDS.has(part.kind) ? 'typing' : part.kind === 'region' ? 'form' : part.kind
+  TYPING_KINDS.has(part.kind) ? 'typing' : part.kind === 'region' ? 'form' : part.kind === 'chain' ? 'letter' : part.kind
 
 export interface DealOptions {
   /** Start the deck at this tier's first round (the host's "starting tier"). Round numbers in the deck still count from 1. */
@@ -663,7 +721,8 @@ export function dealDeck(
 
 /** Whether dropping some part of a multi-part category would leave the same answers. */
 const hasIdlePart = (category: Category, pool: number, dataset: readonly Pokemon[]): boolean =>
-  category.length > 1 && category.some((part) => poolOf(category.filter((q) => q !== part), dataset) === pool)
+  category.length > 1 &&
+  category.some((part) => part.kind !== 'chain' && poolOf(category.filter((q) => q !== part), dataset) === pool)
 
 function dealOne(
   tier: TierConfig,
@@ -687,10 +746,12 @@ function dealOne(
       if (!category || seen.has(categoryKey(category))) continue
       if (!level.backToBack && category.some((p) => previous.has(partKey(p)))) continue
       const pool = poolOf(category, dataset)
+      // A chain lets only about one answer in chainPoolDivisor through on a turn, so it is judged on that share.
+      const judged = isChain(category) ? Math.floor(pool / PARTY_CONFIG.chainPoolDivisor) : pool
       const min = level === levels[0] && tier.pairMinPool !== undefined && category.some((p) => p.kind === 'pair')
         ? Math.max(floor, Math.min(tier.minPool, tier.pairMinPool))
         : level.min
-      if (pool < min || pool > level.max) continue
+      if (judged < min || judged > level.max) continue
       // A part that rules nothing out ("Paradox, Gen 9": every Paradox Pokémon is Gen 9) only pads the card.
       if (level !== levels[levels.length - 1] && hasIdlePart(category, pool, dataset)) continue
       return { category, pool }

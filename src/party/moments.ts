@@ -1,5 +1,5 @@
 import { PARTY_CONFIG, PARTY_TIERS, type TierId } from '../config/partyConfig.ts'
-import { alsoFit } from '../lib/party/categories.ts'
+import { alsoFit, chainLetter } from '../lib/party/categories.ts'
 import type { Category } from '../lib/party/types.ts'
 import type { Pokemon } from '../types/pokemon.ts'
 import type { RoomEvent } from './state.ts'
@@ -159,13 +159,16 @@ export function toRoundEnd(event: RoomEvent | null | undefined, src: RoundEndSou
  * same category, so showing unsaid answers would hand them to the next player.
  */
 export function alsoFitIds(
-  end: Pick<TimeoutEnd, 'category' | 'saidIds' | 'seed' | 'roundOver'>,
+  end: Pick<TimeoutEnd, 'category' | 'saidIds' | 'seed' | 'roundOver'> & { answers?: readonly Pick<GameAnswer, 'pokemonId'>[] },
   dataset: readonly Pokemon[],
   byId: ReadonlyMap<number, Pokemon>,
 ): number[] {
   if (!end.category || !end.roundOver) return []
   const used = new Set(end.saidIds.filter((id) => byId.has(id)))
-  return alsoFit(end.category, dataset, used, end.seed, PARTY_CONFIG.alsoFitCount).map((p) => p.id)
+  // In a chain, only answers starting with the letter the failed turn needed (the round's answers are newest first).
+  const previous = end.answers?.[0] ? (byId.get(end.answers[0].pokemonId) ?? null) : null
+  const letter = chainLetter(end.category, dataset, used, previous)
+  return alsoFit(end.category, dataset, used, end.seed, PARTY_CONFIG.alsoFitCount, letter).map((p) => p.id)
 }
 
 // ---------------------------------------------------------------------------------------------------------------

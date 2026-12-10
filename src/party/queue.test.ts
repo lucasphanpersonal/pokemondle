@@ -24,7 +24,7 @@ const checkWith = (category: Category, saidNames: string[]) => {
   const answers = saidNames.map((n) => ({ pokemonId: byName(n).id }))
   return (id: number) => {
     const p = POKEDEX_BY_ID.get(id)
-    return p ? checkLocally(category, p, answers, POKEDEX_BY_ID) : null
+    return p ? checkLocally(category, p, answers, POKEDEX_BY_ID, POKEDEX) : null
   }
 }
 
