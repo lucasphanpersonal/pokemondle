@@ -55,16 +55,18 @@ export function toGameView(
   roundEnd: RoundEnd | null = null,
   startsAt: number | null = null,
   lastMiss: MissRow | null = null,
+  solo: { gameAnswers: readonly AnswerRow[] } | null = null,
 ): GameView | null {
   if (room.status !== 'playing' || !category) return null
   const byId = new Map(players.map((p) => [p.id, p]))
   const seated = players.filter((p) => p.seat !== null && p.gone_at === null).sort((a, b) => (a.seat ?? 0) - (b.seat ?? 0))
-  const said = answers.map((a) => ({
+  const toAnswer = (a: AnswerRow) => ({
     id: String(a.id),
     pokemonId: a.pokemon_id,
     playerId: a.player_id,
     nickname: byId.get(a.player_id)?.nickname ?? 'Someone',
-  }))
+  })
+  const said = answers.map(toAnswer)
   // Who has had their turn this round: the server's list (before it had one, the players who answered).
   const lastTurnOfLap = isLastTurnOfLap(
     seated.map((p) => ({ id: p.id, out: p.is_out })),
@@ -91,6 +93,7 @@ export function toGameView(
     answers: said,
     lastTurnOfLap,
     roundEnd,
+    ...(solo ? { solo: true, gameAnswers: [...solo.gameAnswers].sort((a, b) => b.id - a.id).map(toAnswer) } : {}),
     miss:
       lastMiss && lastMiss.game_no === room.game_no && lastMiss.round === room.round
         ? {
@@ -114,6 +117,14 @@ function gameRows(state: PartyState) {
     categories: Object.values(state.categories).filter((c) => c.game_no === gameNo),
     answers: Object.values(state.answers).filter((a) => a.game_no === gameNo),
   }
+}
+
+/**
+ * The room's current (or last) game is a solo game: exactly one player was given a seat when it started (the server's
+ * party__solo, migration 20261210180000). Gone players keep their seat, so a game that dropped to one player isn't solo.
+ */
+export function isSoloGame(state: PartyState): boolean {
+  return Object.values(state.players).filter((p) => p.seat !== null).length === 1
 }
 
 /** How the last round ended (party_rooms.last_event), for the moments; `current` is the round being played now. */
@@ -141,10 +152,13 @@ export function toGameOverView(code: string, state: PartyState, meId: string): G
   const winner = room.winner_id ? (state.players[room.winner_id] ?? null) : null
   const hardest = hardestCleared(rows.categories)
   const final = toRoundEnd(room.last_event, { roomId: room.id, gameNo: room.game_no, ...rows, currentTier: hardest?.tier ?? 'easy' })
+  const solo = isSoloGame(state)
   return {
     code,
     meId,
     isHost: room.host_id === meId,
+    ...(solo ? { solo: true } : {}),
+    gameKey: `${room.id}|${room.game_no}`,
     winner: winner ? { id: winner.id, nickname: winner.nickname, icon: winner.icon } : null,
     players: resultPlayers(rows.players, room.lives, room.winner_id, meId),
     hardest: hardest ? { category: hardest.parts, tier: hardest.tier } : null,
@@ -189,7 +203,8 @@ export function usePartyController(routeCode: string | null): PartyScreenControl
   const roundEnd = useMemo(() => roundEndOf(party.state, party.category), [party.state, party.category])
   const game =
     session && room && me?.seat != null
-      ? toGameView(session.code, room, players, party.category, party.answers, session.player_id, party.deadlineAt, roundEnd, party.startsAt, party.lastMiss)
+      ? toGameView(session.code, room, players, party.category, party.answers, session.player_id, party.deadlineAt, roundEnd, party.startsAt, party.lastMiss,
+          isSoloGame(party.state) ? { gameAnswers: gameRows(party.state).answers } : null)
       : null
   // The results are for everyone in the room, seated or not (a late arrival who watched, or a host who never played).
   const over = useMemo(() => (session ? toGameOverView(session.code, party.state, session.player_id) : null), [session, party.state])

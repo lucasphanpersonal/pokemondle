@@ -150,6 +150,13 @@ export interface GameView {
   startLives: number
   /** This round's valid answers (party_answers of the current game_no and round), newest first. */
   answers: GameAnswer[]
+  /**
+   * A solo game: the host started alone and plays until out of lives (one seat was handed out; see party__solo in
+   * migration 20261210180000). Every answer is a new round; there's no winner, only how far they got.
+   */
+  solo?: boolean
+  /** Solo only: every answer of the game so far, newest first (the list shows the whole run, not just this round). */
+  gameAnswers?: GameAnswer[]
   /** The newest wrong guess of this round that reached this browser live, or null (none, or never in a snapshot). */
   miss?: GameMiss | null
   /**
@@ -216,6 +223,8 @@ export interface ClearedEnd {
   /** The cleared round's tier and the new round's: "Now: Hard" shows when they differ. */
   fromTier: TierId | null
   toTier: TierId
+  /** A solo game's answer: a short "Got it!" (SOLO_CLEARED_MS) and the next category, no fanfare or 3, 2, 1. */
+  solo?: boolean
 }
 
 /**
@@ -263,6 +272,13 @@ export interface GameOverView {
   isHost: boolean
   /** party_rooms.winner_id's player, or null when nobody was left. */
   winner: Pick<ResultPlayer, 'id' | 'nickname' | 'icon'> | null
+  /**
+   * A solo game (one seat was handed out): no winner, the screen shows how far the player got instead (their answers and
+   * the rounds played) and leaves out the results table.
+   */
+  solo?: boolean
+  /** Names this game (room id and game number), so a solo best is recorded once per game (soloBest.ts). */
+  gameKey?: string
   /** The seated players: the winner first, then by lives left, then answers given. */
   players: ResultPlayer[]
   /** The hardest category anyone cleared (highest tier, then the latest round), or null when no round was cleared. */

@@ -48,8 +48,8 @@ export const PARTY_CONFIG = {
    */
   roomCodeAlphabet: 'BCDFGHJKMNPQRSTVWXYZ',
   roomCodeLength: 4,
-  /** Room size. */
-  minPlayers: 2,
+  /** Room size. One player alone is a solo game: they play until they run out of lives (no winner, a score instead). */
+  minPlayers: 1,
   maxPlayers: 8,
   /** Starting lives: default and the range the host can pick from. */
   livesDefault: 3,

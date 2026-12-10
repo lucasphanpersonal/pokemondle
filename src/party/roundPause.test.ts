@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LEAD_COUNT_MS } from './game.ts'
-import { CLEARED_MS, TIMEUP_ROUND_MS } from './moments.ts'
+import { CLEARED_MS, SOLO_CLEARED_MS, TIMEUP_ROUND_MS } from './moments.ts'
 
 /*
  * The pause the server adds before a new round's 3, 2, 1 (party__moment_pause in supabase/migrations) and the time the
@@ -59,5 +59,17 @@ describe('round pause: server and client agree', () => {
     }
     expect(latest('party__fail')).toContain("party__moment_pause('timeout')")
     expect(latest('party_apply_answer')).toContain("party__moment_pause('round_end')")
+  })
+
+  it("a solo answer: the server's whole lead (party__solo_lead) is exactly the \"Got it!\" banner", () => {
+    const names = Object.keys(migrations).sort()
+    let body: string | null = null
+    for (let i = names.length - 1; i >= 0 && body === null; i--) {
+      const m = /create (?:or replace )?function public\.party__solo_lead\([\s\S]*?\$\$([\s\S]*?)\$\$/.exec(migrations[names[i]])
+      if (m) body = m[1]
+    }
+    const secs = /interval '([0-9.]+) seconds?'/.exec(body ?? '')
+    expect(secs).not.toBeNull()
+    expect(Math.round(Number(secs![1]) * 1000)).toBe(SOLO_CLEARED_MS)
   })
 })

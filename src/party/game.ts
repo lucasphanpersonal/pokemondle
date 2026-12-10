@@ -123,10 +123,16 @@ export interface TurnText {
  * thinking…". When only the player on turn is left they still have to answer to win: "Last one in! Name a Fire type,
  * Stage 2 to win!" / "Misty needs a Fire type, Stage 2 to win."
  */
-export function turnText(view: Pick<GameView, 'players' | 'turnPlayerId' | 'meId' | 'category'>): TurnText {
+export function turnText(view: Pick<GameView, 'players' | 'turnPlayerId' | 'meId' | 'category' | 'solo'>): TurnText {
   const sentence = categorySentence(view.category)
   const turn = view.players.find((p) => p.id === view.turnPlayerId)
   const me = view.players.find((p) => p.id === view.meId)
+  // A solo game: every turn is the player's, with nobody to beat (watchers see whose run it is).
+  if (view.solo && turn) {
+    return turn.id === view.meId
+      ? { mine: true, prompt: `Name ${sentence}!`, waiting: '' }
+      : { mine: false, prompt: `${me ? '' : "You're watching. "}${turn.nickname}'s solo run: ${sentence}.`, waiting: `${turn.nickname} is thinking…` }
+  }
   // The last player standing still has to answer to win.
   const lastOne = !!turn && !turn.out && view.players.filter((p) => !p.out).length === 1
   if (turn && turn.id === view.meId) {

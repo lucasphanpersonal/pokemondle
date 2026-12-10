@@ -131,6 +131,17 @@ describe('turnText', () => {
       "You're out, so you're watching. Ash needs a Fire type, Stage 2 to win.",
     )
   })
+  it('a solo run: just the category, never "to win"; a watcher sees whose run it is', () => {
+    const alone = players.filter((p) => p.id === 'a')
+    expect(turnText({ players: alone, turnPlayerId: 'a', meId: 'a', category: fire, solo: true })).toEqual({
+      mine: true,
+      prompt: 'Name a Fire type, Stage 2!',
+      waiting: '',
+    })
+    expect(turnText({ players: alone, turnPlayerId: 'a', meId: 'zz', category: fire, solo: true }).prompt).toBe(
+      "You're watching. Ash's solo run: a Fire type, Stage 2.",
+    )
+  })
 })
 
 describe('answers', () => {

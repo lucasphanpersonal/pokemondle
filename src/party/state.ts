@@ -13,7 +13,18 @@ export type RoomEvent =
   | { kind: 'lobby' }
   | { kind: 'start'; round: number }
   | { kind: 'answer'; round: number; player_id: string; pokemon_id: number }
-  | { kind: 'cleared'; round: number; player_id: string; deck_no: number; exhausted?: boolean; fails?: number; over?: boolean; winner_id?: string }
+  | {
+      kind: 'cleared'
+      round: number
+      player_id: string
+      deck_no: number
+      exhausted?: boolean
+      fails?: number
+      over?: boolean
+      winner_id?: string
+      /** A solo game's answer (migration 20261210180000): the next category follows after a short pause, no 3, 2, 1. */
+      solo?: boolean
+    }
   /** The lap ended with an answer, but somebody ran out of time in it (migration 20261201120000). */
   | { kind: 'round_over'; round: number; player_id: string; deck_no: number; exhausted?: boolean; fails?: number }
   | {
