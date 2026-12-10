@@ -21,12 +21,19 @@ export type PartKind =
   | 'region' // Alolan, Galarian or Hisuian form
   | 'letter' // species name starts with a letter
   | 'name' // species name shape
+  | 'rarity' // Legendary, Mythical, Baby, or a pseudo-legendary line
+  | 'move' // can learn one of a few famous moves
+  | 'evo' // how it evolves further (stone, trade, happiness), or it has no evolution family
+  | 'gender' // genderless
 
 export type FormValue = 'mega' | 'regional' | 'gmax'
 export type SizeValue = 'heavy' | 'tall' | 'tiny'
 export type RegionValue = 'Alolan' | 'Galarian' | 'Hisuian'
 /** long: 10+ letters; double: the same letter twice in a row; spaced: a space or hyphen; endsE: ends in E. */
 export type NameValue = 'long' | 'double' | 'spaced' | 'endsE'
+export type RarityValue = 'legendary' | 'mythical' | 'baby' | 'pseudo'
+/** stone, trade, happiness: evolves further that way; none: its species has no evolution family. */
+export type EvoValue = 'stone' | 'trade' | 'happiness' | 'none'
 
 /** One condition of a category. Plain data, so it can be stored and sent as JSON. */
 export type Part =
@@ -46,6 +53,10 @@ export type Part =
   | { kind: 'region'; value: RegionValue }
   | { kind: 'letter'; value: string }
   | { kind: 'name'; value: NameValue }
+  | { kind: 'rarity'; value: RarityValue }
+  | { kind: 'move'; value: string }
+  | { kind: 'evo'; value: EvoValue }
+  | { kind: 'gender'; value: 'none' }
 
 /** A category is one to three parts, and an answer must fit all of them. */
 export type Category = readonly Part[]

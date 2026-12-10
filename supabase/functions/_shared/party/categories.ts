@@ -22,7 +22,7 @@ import {
 import type { Pokemon } from './pokemon.ts'
 import { hashString, mulberry32 } from './rng.ts'
 import { ATTACK_TYPES, effectiveness } from './typeChart.ts'
-import type { AnswerCheck, Category, DeckEntry, FormValue, NameValue, Part, PartKind, RegionValue, SizeValue } from './types.ts'
+import type { AnswerCheck, Category, DeckEntry, EvoValue, FormValue, NameValue, Part, PartKind, RarityValue, RegionValue, SizeValue } from './types.ts'
 
 /** Order parts are shown in: typing first, so the sentence reads "a Fire type, Stage 2". */
 const KIND_ORDER: readonly PartKind[] = [
@@ -37,9 +37,13 @@ const KIND_ORDER: readonly PartKind[] = [
   'color',
   'form',
   'region',
+  'rarity',
+  'gender',
   'eggGroup',
   'ability',
   'size',
+  'evo',
+  'move',
   'letter',
   'name',
 ]
@@ -67,6 +71,27 @@ const NAME_PHRASE: Record<NameValue, string> = {
   endsE: 'whose name ends in E',
 }
 
+const RARITIES: readonly RarityValue[] = ['legendary', 'mythical', 'baby', 'pseudo']
+const RARITY_LABEL: Record<RarityValue, string> = {
+  legendary: 'Legendary',
+  mythical: 'Mythical',
+  baby: 'Baby',
+  pseudo: 'Pseudo-legendary line',
+}
+const EVOS: readonly EvoValue[] = ['stone', 'trade', 'happiness', 'none']
+const EVO_LABEL: Record<EvoValue, string> = {
+  stone: 'Evolves with a stone',
+  trade: 'Evolves by trade',
+  happiness: 'Evolves by happiness',
+  none: "Doesn't evolve",
+}
+const EVO_PHRASE: Record<EvoValue, string> = {
+  stone: 'evolving with a stone',
+  trade: 'evolving by trade',
+  happiness: 'evolving by happiness',
+  none: 'with no evolution line',
+}
+
 /** The species name's letters, accents removed ("Flabébé" -> "Flabebe", "Mr. Mime" -> "MrMime"). */
 const nameLetters = (p: Pokemon): string => p.speciesName.normalize('NFD').replace(/[^A-Za-z]/g, '')
 /** The species name with accents removed but punctuation kept, so "Ho-Oh" has no double letter. */
@@ -91,7 +116,8 @@ const firstLetter = (p: Pokemon): string => nameLetters(p).charAt(0).toUpperCase
 
 /** Columns a part counts as: a two-type pair checks both type columns, and 4× weak is about as hard as a pair. */
 const kindColumns = (kind: PartKind): number => (kind === 'pair' || kind === 'weak4' ? 2 : 1)
-const partColumns = (part: Part): number => kindColumns(part.kind)
+/** Baby is a small pool (about 20), so like a pair it counts as two columns and is dealt in Medium and Hard. */
+const partColumns = (part: Part): number => (part.kind === 'rarity' && part.value === 'baby' ? 2 : kindColumns(part.kind))
 
 export const categoryColumns = (category: Category): number => category.reduce((n, p) => n + partColumns(p), 0)
 
@@ -135,6 +161,14 @@ export function partFits(part: Part, p: Pokemon): boolean {
       return firstLetter(p) === part.value
     case 'name':
       return nameFits(part.value, p)
+    case 'rarity':
+      return part.value === 'pseudo' ? PARTY_CONFIG.pseudoLegendaryDex.includes(p.dexNumber) : p.rarity === part.value
+    case 'move':
+      return p.famousMoves.includes(part.value)
+    case 'evo':
+      return part.value === 'none' ? p.singleStage : p.evolvesBy.includes(part.value)
+    case 'gender':
+      return p.genderless
   }
 }
 
@@ -201,6 +235,14 @@ export function partLabel(part: Part): string {
       return `Starts with ${part.value}`
     case 'name':
       return NAME_LABEL[part.value]
+    case 'rarity':
+      return RARITY_LABEL[part.value]
+    case 'move':
+      return `Can learn ${part.value}`
+    case 'evo':
+      return EVO_LABEL[part.value]
+    case 'gender':
+      return 'Genderless'
   }
 }
 
@@ -224,6 +266,12 @@ function tailPhrase(part: Part): string | null {
       return `starting with ${part.value}`
     case 'name':
       return NAME_PHRASE[part.value]
+    case 'rarity':
+      return part.value === 'pseudo' ? 'from a pseudo-legendary line' : null
+    case 'move':
+      return `able to learn ${part.value}`
+    case 'evo':
+      return EVO_PHRASE[part.value]
     default:
       return null
   }
@@ -254,7 +302,7 @@ export function categorySentence(category: Category): string {
   const hasTyping = rest.some((p) => p.kind === 'type' || p.kind === 'pure' || p.kind === 'pair')
   let text = rest.map(partPhrase).join(', ')
   if (!hasTyping) text = text ? `${text} Pokémon` : 'Pokémon'
-  if (tails.length) text += ` ${tails.join(' and ')}`
+  if (tails.length) text += ` ${tails.length > 1 ? `${tails.slice(0, -1).join(', ')} and ${tails[tails.length - 1]}` : tails[0]}`
   return `${article(text)} ${text}`
 }
 
@@ -293,6 +341,17 @@ function failReason(part: Part, p: Pokemon): string {
       return `${p.speciesName} doesn't start with ${part.value}`
     case 'name':
       return nameFailReason(part.value, p.speciesName)
+    case 'rarity':
+      return part.value === 'pseudo'
+        ? `${name} isn't from a pseudo-legendary line`
+        : `${name} isn't ${part.value === 'baby' ? 'a Baby Pokémon' : RARITY_LABEL[part.value]}`
+    case 'move':
+      return `${name} can't learn ${part.value}`
+    case 'evo':
+      if (part.value === 'none') return `${name} has an evolution family`
+      return `${name} doesn't ${EVO_LABEL[part.value].replace(/^Evolves/, 'evolve')}`
+    case 'gender':
+      return `${name} isn't genderless`
   }
 }
 
@@ -422,6 +481,7 @@ function buildCatalog(dataset: readonly Pokemon[]): Part[] {
     egg: new Set<string>(),
     ability: new Set<string>(),
     letter: new Set<string>(),
+    move: new Set<string>(),
   }
   for (const p of dataset) {
     types.add(p.type1)
@@ -435,6 +495,7 @@ function buildCatalog(dataset: readonly Pokemon[]): Part[] {
     p.eggGroups.forEach((g) => lists.egg.add(g))
     p.abilities.forEach((a) => lists.ability.add(a))
     lists.letter.add(firstLetter(p))
+    p.famousMoves.forEach((m) => lists.move.add(m))
     for (const f of Object.keys(FORM_CATEGORY) as FormValue[]) if (p.formCategory === FORM_CATEGORY[f]) forms.add(f)
   }
   const asc = <T extends string | number>(set: Set<T>): T[] => [...set].sort()
@@ -456,6 +517,10 @@ function buildCatalog(dataset: readonly Pokemon[]): Part[] {
     ...REGIONS.map((value): Part => ({ kind: 'region', value })),
     ...asc(lists.letter).map((value): Part => ({ kind: 'letter', value })),
     ...NAME_SHAPES.map((value): Part => ({ kind: 'name', value })),
+    ...RARITIES.map((value): Part => ({ kind: 'rarity', value })),
+    ...asc(lists.move).map((value): Part => ({ kind: 'move', value })),
+    ...EVOS.map((value): Part => ({ kind: 'evo', value })),
+    { kind: 'gender', value: 'none' },
   ]
   // Drop parts nobody fits, and parts too rare to be a fair category (the index is registered already).
   const minPool: Partial<Record<PartKind, number>> = {
@@ -522,7 +587,7 @@ export function drawCategory(
     const kinds = [...byKind.keys()].filter((k) => used + kindColumns(k) <= columns && (weights[k] ?? 1) > 0)
     if (!kinds.length) return null
     const part = pick(byKind.get(pickWeighted(kinds, weights, rng))!, rng)
-    if (parts.some((q) => partFamily(q) === partFamily(part))) {
+    if (used + partColumns(part) > columns || parts.some((q) => partFamily(q) === partFamily(part))) {
       if (++guard > 50) return null
       continue
     }

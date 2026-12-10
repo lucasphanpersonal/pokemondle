@@ -47,6 +47,17 @@ export function PartyHelpModal({ onClose }: PartyHelpModalProps) {
             <li>Gen, colour, evolution stage, egg group, ability or size</li>
             <li>a form: Mega, Regional, G-Max, or a region&apos;s forms (Alolan, Galarian, Hisuian)</li>
             <li>
+              <strong>Legendary</strong>, <strong>Mythical</strong>, <strong>Baby</strong>, or a{' '}
+              <strong>Pseudo-legendary line</strong> (every stage of the Dratini, Larvitar, Bagon, Beldum, Gible, Deino,
+              Goomy, Jangmo-o, Dreepy and Frigibax lines), or <strong>Genderless</strong>
+            </li>
+            <li>
+              how it evolves next: <strong>with a stone</strong>, <strong>by trade</strong> or <strong>by happiness</strong>{' '}
+              (Pikachu evolves with a stone, Raichu doesn&apos;t), or <strong>Doesn&apos;t evolve</strong> (no evolution
+              line at all, like Tauros)
+            </li>
+            <li>a move it can learn in any game: Surf, Fly, Cut, Flash, Earthquake, Thunderbolt, Ice Beam, Flamethrower, Psychic or Solar Beam</li>
+            <li>
               the name: its first letter, {PARTY_CONFIG.longNameLetters}+ letters, a double letter, a space or hyphen, or
               ending in E. Names count without the form, so Alolan Vulpix starts with V.
             </li>

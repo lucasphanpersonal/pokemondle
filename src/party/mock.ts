@@ -20,7 +20,9 @@
  *                         words (Blue, Over 100 kg, Levitate), pair (Bug and Flying, Gen 4), pure (Monotype Fire),
  *                         weak (4× weak to Ice, Stage 3), immune (Immune to Ground, Gen 4),
  *                         names (Starts with S, Space or hyphen in name, Galarian form) or
- *                         long (Weak to Fighting, Yellow, 10+ letter name)
+ *                         long (Weak to Fighting, Yellow, 10+ letter name),
+ *                         rarity (Pseudo-legendary line, Doesn't evolve, Can learn Flamethrower),
+ *                         legend (Legendary, Genderless, Can learn Thunderbolt) or evo (Normal type, Evolves by happiness)
  *   &out=1                the player after the one whose turn it is is out (0 lives)
  *   &out=all              everyone but the player on turn is out: the last one standing must still answer to win
  *   &answers=4            answers already said this round (default 2)
@@ -110,6 +112,9 @@ const CATEGORIES: Record<string, Category> = {
   immune: [{ kind: 'immune', value: 'Ground' }, { kind: 'gen', value: 4 }],
   names: [{ kind: 'letter', value: 'S' }, { kind: 'name', value: 'spaced' }, { kind: 'region', value: 'Galarian' }],
   long: [{ kind: 'name', value: 'long' }, { kind: 'weak', value: 'Fighting' }, { kind: 'color', value: 'Yellow' }],
+  rarity: [{ kind: 'rarity', value: 'pseudo' }, { kind: 'evo', value: 'none' }, { kind: 'move', value: 'Flamethrower' }],
+  legend: [{ kind: 'rarity', value: 'legendary' }, { kind: 'gender', value: 'none' }, { kind: 'move', value: 'Thunderbolt' }],
+  evo: [{ kind: 'evo', value: 'happiness' }, { kind: 'type', value: 'Normal' }],
 }
 
 /** The categories later rounds deal, by tier (round 1 uses &parts). */
