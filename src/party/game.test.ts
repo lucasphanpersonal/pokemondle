@@ -131,6 +131,19 @@ describe('turnText', () => {
       "You're out, so you're watching. Ash needs a Fire type, Stage 2 to win.",
     )
   })
+  it('keeps the category secret during the lead-in (veiled) and names who goes first', () => {
+    const mine = turnText({ players, turnPlayerId: 'a', meId: 'a', category: fire }, true)
+    expect(mine).toEqual({ mine: true, prompt: 'Get ready! You go first…', waiting: '' })
+    const theirs = turnText({ players, turnPlayerId: 'm', meId: 'a', category: fire }, true)
+    expect(theirs.prompt).toBe('Get ready! Misty goes first…')
+    expect(theirs.waiting).toBe('Get ready…')
+    expect(turnText({ players, turnPlayerId: 'm', meId: 'zz', category: fire }, true).prompt).toBe(
+      "You're watching this game. Get ready! Misty goes first…",
+    )
+    const lastOne = players.map((p) => (p.id === 'm' ? { ...p, lives: 0, out: true } : p))
+    expect(turnText({ players: lastOne, turnPlayerId: 'a', meId: 'a', category: fire }, true).prompt).toBe('Last one in! Get ready to answer to win…')
+    for (const veiled of [mine, theirs]) expect(veiled.prompt).not.toMatch(/Fire|Stage/)
+  })
 })
 
 describe('answers', () => {

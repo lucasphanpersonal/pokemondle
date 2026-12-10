@@ -113,14 +113,19 @@ interface CategoryCardProps {
   chainLetter?: string | null
   /** The host's turn time in seconds, shown after the tier ("· 30s"); left out = not shown. */
   turnTime?: number
+  /**
+   * The 3-2-1 lead-in before the round's first turn: the chips and the count of answers left are kept secret (drawn
+   * invisible, so the card keeps its height and nothing moves at Go) and a line says when they show.
+   */
+  veiled?: boolean
   headingRef?: RefObject<HTMLHeadingElement | null>
 }
 
 /**
  * The category in the middle of the screen: round, tier and turn time, the parts as chips, and how many answers are
- * left.
+ * left. While `veiled`, only the round, tier and turn time show.
  */
-export function CategoryCard({ category, tier, round, left, turnTime, chainLetter = null, headingRef }: CategoryCardProps) {
+export function CategoryCard({ category, tier, round, left, turnTime, chainLetter = null, veiled = false, headingRef }: CategoryCardProps) {
   return (
     <section className="ds-box flex flex-col gap-3 px-3 py-3 text-center tx-10 leading-5 sm:px-5" aria-labelledby="party-category-title" data-testid="party-category">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -136,11 +141,20 @@ export function CategoryCard({ category, tier, round, left, turnTime, chainLette
             </>
           )}
         </h2>
-        <p className="ml-auto whitespace-nowrap tx-10 leading-5" data-testid="party-left">
+        <p className={`ml-auto whitespace-nowrap tx-10 leading-5 ${veiled ? 'invisible' : ''}`} data-testid="party-left">
           {left} left
         </p>
       </div>
-      <CategoryChips category={category} chainLetter={chainLetter} />
+      <div className="grid" data-veiled={veiled ? 'true' : undefined}>
+        <div className={`[grid-area:1/1] ${veiled ? 'invisible' : ''}`}>
+          <CategoryChips category={category} chainLetter={chainLetter} />
+        </div>
+        {veiled && (
+          <p className="grid place-items-center tx-10 leading-5 [grid-area:1/1]" data-testid="party-category-veiled">
+            The category shows at Go!
+          </p>
+        )}
+      </div>
     </section>
   )
 }

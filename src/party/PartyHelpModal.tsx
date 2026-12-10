@@ -89,7 +89,7 @@ export function PartyHelpModal({ onClose }: PartyHelpModalProps) {
             Players take turns in the order shown in the players list. On your turn your timer (Voltorb) runs and the box under the category sends your answer. Name a
             Pokémon that fits every part of the category and that nobody has named this round. A good answer passes the
             turn to the next player. Every round opens with a 3, 2, 1, Go! countdown, so the first player gets the same time as
-            everyone else: the timer and the search box start at Go.
+            everyone else: the category is hidden until Go, and the timer and the search box start then.
           </p>
           <p className="mt-2">Forms count as their own answers: Alolan Ninetales is an Ice type, and Ninetales and Alolan Ninetales can both be named in a round if each fits. Naming the very same Pokémon twice doesn't.</p>
           <p className="mt-2">
