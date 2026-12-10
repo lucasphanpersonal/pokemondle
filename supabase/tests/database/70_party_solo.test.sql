@@ -116,5 +116,11 @@ select ok(not public.party__solo((select id from r4)), 'one left after the other
 select pg_temp.go((select id from r4));
 select is(pg_temp.ans((select id from r4), (select on_turn from s4), 1)->>'result', 'win', 'the last one standing still wins with an answer');
 
+-- ------------------------------------------------------------------ grants ----
+select ok(not has_function_privilege('anon', 'public.party__solo(uuid)', 'execute'), 'anon cannot call party__solo');
+select ok(not has_function_privilege('service_role', 'public.party__solo_lead()', 'execute'), 'service_role cannot call party__solo_lead');
+select ok(not has_function_privilege('service_role', 'public.party__begin_round(uuid, int, uuid, interval, interval)', 'execute'),
+  'service_role cannot call party__begin_round');
+
 select * from finish();
 rollback;
