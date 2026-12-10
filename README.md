@@ -97,8 +97,11 @@ deck (so the tiers keep rising whether or not someone failed). Every turn in a r
 tier), so rotating the starter evens out who gets the first pick; nothing else favours a seat.
 
 Every round opens with a **3, 2, 1, Go!** lead-in (`party_rooms.starts_at`, shown over the category card from the server's
-clock; the timer, its ticks and the search box start at Go, and the card's category stays readable in the turn box's
-sentence). The server sets `deadline = starts_at + seconds`, refuses an answer that arrives before Go (`not_yet`, 300 ms
+clock; the timer, its ticks and the search box start at Go). The category is a secret until Go, so the round's first
+player gets no head start: until then the card shows only the round, tier and turn time ("The category shows at Go!", the
+chips and the count of answers left drawn invisible so nothing moves at Go) and the turn box only names who goes first.
+This is a screen rule: the dealt deck (`party_categories`) is public-read and arrives whole at Start, so a player digging
+in the browser's network tab could read it early. The server sets `deadline = starts_at + seconds`, refuses an answer that arrives before Go (`not_yet`, 300 ms
 grace), and adds the end-of-round moment's time (6.5 s after a time's up that ends the round, 5.5 s after a cleared or over
 round; `party__moment_pause`, matched by `CLEARED_MS` / `TIMEUP_ROUND_MS` in `moments.ts` and checked by
 `roundPause.test.ts`) so the round's last answer stays readable and the count isn't hidden behind it (the banner also
