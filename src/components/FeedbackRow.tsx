@@ -12,7 +12,7 @@ import { formatDex } from '../lib/dexEntry'
 import { iconSources } from '../lib/pokedex'
 import { SpriteImg } from './SpriteImg'
 import { cardTileSpan, TWO_UP, type CardLayout } from '../lib/cardLayout'
-import { abilityFit, breakable, keepNamesWhole, lineChars, longestPiece, longestWord, type Fit } from '../lib/tileText'
+import { abilityFit, breakable, commaPieces, keepNamesWhole, lineChars, longestPiece, longestWord, type Fit } from '../lib/tileText'
 import type { Pokemon } from '../types/pokemon'
 import { ResultMark } from './ResultMark'
 
@@ -116,6 +116,23 @@ interface TileData {
   chars: Fit
 }
 
+/** A comma list whose commas never wrap onto a line of their own (see commaPieces). */
+function CommaList({ text }: { text: string }) {
+  return (
+    <>
+      {commaPieces(text).map((p, i) =>
+        p.glue ? (
+          <span key={i} className="whitespace-nowrap">
+            {p.text}
+          </span>
+        ) : (
+          p.text
+        ),
+      )}
+    </>
+  )
+}
+
 /** The attribute tiles in column order (after the name). */
 function buildTiles(guess: Pokemon, feedback: GuessFeedback, abilityColumn?: Fit): TileData[] {
   return [
@@ -132,11 +149,11 @@ function buildTiles(guess: Pokemon, feedback: GuessFeedback, abilityColumn?: Fit
     { label: 'Color', result: feedback.color, content: breakable(guess.color), chars: fitOf(guess.color) },
     { label: 'Evolution', result: feedback.evolutionStage, content: <>Stage{" "}<br />{guess.evolutionStage}</>, chars: fitOf('Stage') },
     { label: 'Form', result: feedback.form, content: breakable(formCellText(guess)), chars: fitOf(formCellText(guess)) },
-    { label: 'Egg Group', result: feedback.eggGroup, content: breakable(guess.eggGroups.join(', ')), chars: fitOf(guess.eggGroups.join(', ')) },
+    { label: 'Egg Group', result: feedback.eggGroup, content: <CommaList text={breakable(guess.eggGroups.join(', '))} />, chars: fitOf(guess.eggGroups.join(', ')) },
     {
       label: 'Shared Ability',
       result: feedback.ability.result,
-      content: breakable(abilityCellText(guess, feedback.ability)),
+      content: <CommaList text={breakable(abilityCellText(guess, feedback.ability))} />,
       chars: abilityColumn ?? abilityFit(abilityCellText(guess, feedback.ability)),
     },
   ]

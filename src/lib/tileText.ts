@@ -49,6 +49,25 @@ export function keepNamesWhole(text: string): string {
   return text.replace(/(?<!,) /g, '\u00A0')
 }
 
+/**
+ * Splits a comma list so each comma can stay on the line of the word before it. The browser breaks a word that doesn't
+ * fit anywhere (overflow-wrap: anywhere), and at the 7px floor a 12-letter name plus its comma can miss its line by a
+ * fraction of a pixel, which once pushed a lone "," onto a line of its own ("Adaptability / ,"). A glued piece is the
+ * text from the last space or soft hyphen up to and including the comma, drawn unbreakable (white-space: nowrap), so a
+ * soft hyphen before it ("Proto-synthesis,") still works. A fraction of a pixel then sits in the padding, unseen.
+ */
+export function commaPieces(text: string): { text: string; glue: boolean }[] {
+  const out: { text: string; glue: boolean }[] = []
+  let last = 0
+  for (const m of text.matchAll(/[^\s\u00AD]+,/g)) {
+    if (m.index > last) out.push({ text: text.slice(last, m.index), glue: false })
+    out.push({ text: m[0], glue: true })
+    last = m.index + m[0].length
+  }
+  if (last < text.length) out.push({ text: text.slice(last), glue: false })
+  return out
+}
+
 /** Length of the longest word across the given text parts (split at spaces; a trailing comma counts, as it is drawn on the same line). */
 export function longestWord(...parts: (string | number)[]): number {
   let max = 1

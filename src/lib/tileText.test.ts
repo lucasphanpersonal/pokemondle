@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { breakable, keepNamesWhole, lineChars, longestPiece, longestWord } from './tileText'
+import { breakable, commaPieces, keepNamesWhole, lineChars, longestPiece, longestWord } from './tileText'
 
 describe('tile text helpers', () => {
   it('finds the longest word across parts, ignoring soft hyphens', () => {
@@ -23,6 +23,26 @@ describe('tile text helpers', () => {
     expect(breakable('G-Max 5-10')).toBe('G-\u2060Max 5-10') // not before a digit
     expect(breakable(breakable('Human-Like'))).toBe(breakable('Human-Like')) // safe to apply twice
     expect(longestPiece('Human-Like, Undiscovered')).toBe(11) // "Human-Like," whole; "Undiscovered" splits at its soft hyphen
+  })
+
+  it('glues each comma to the word before it, keeping soft hyphens usable', () => {
+    expect(commaPieces('Run Away, Adaptability, Anticipation')).toEqual([
+      { text: 'Run ', glue: false },
+      { text: 'Away,', glue: true },
+      { text: ' ', glue: false },
+      { text: 'Adaptability,', glue: true },
+      { text: ' Anticipation', glue: false },
+    ])
+    expect(commaPieces(breakable('Protosynthesis, Static'))).toEqual([
+      { text: 'Proto\u00AD', glue: false },
+      { text: 'synthesis,', glue: true },
+      { text: ' Static', glue: false },
+    ])
+    expect(commaPieces('Static')).toEqual([{ text: 'Static', glue: false }])
+    expect(commaPieces(breakable('Ground, Human-Like'))).toEqual([
+      { text: 'Ground,', glue: true },
+      { text: ' Human-\u2060Like', glue: false },
+    ])
   })
 
   it('finds the narrowest line that keeps a name within a number of lines', () => {

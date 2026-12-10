@@ -456,7 +456,9 @@ asked to flag any break), and UI changes are screenshotted and measured at 320, 
    4px of air). Guess tiles shrink long words to fit (`.tile-fit`, down to 7px, or 9px with Larger text); only a word that
    can't fit on one line even at 7px wraps at a soft hyphen (`src/lib/tileText.ts`), rather than run edge to edge.
    Words with a real hyphen ("Human-Like", "G-Max") are kept whole: `breakable()` puts an invisible word joiner after
-   the hyphen, so "Ground, Human-Like" wraps between the words, never as "Human- / Like". The
+   the hyphen, so "Ground, Human-Like" wraps between the words, never as "Human- / Like". In the table's Egg Group and
+   Shared Ability tiles each comma is drawn unbreakable with the word before it (`commaPieces`), so a 12-letter
+   ability at the 7px floor ("Adaptability," in a 1024 px table) can't push a lone "," onto a line of its own. The
    table's columns leave room for every common word on one line ("Regional", "Undiscovered"), and the Form tile says
    "G-Max" for Gigantamax, so a soft-hyphen split is now rare (on phones narrower than about 405px, "Regional" and "Cosmetic" still split, and in a 1024 px table the abilities "Proto-synthesis" and "Electro-morphosis"). Multi-line tiles are also sized by
    line count so nothing is cut off: the table's Pokémon name gets up to 3 lines under its centred sprite
