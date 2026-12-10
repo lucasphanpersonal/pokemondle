@@ -14,9 +14,18 @@ export type PartKind =
   | 'eggGroup'
   | 'ability'
   | 'size'
+  | 'weak' // takes 2× or 4× damage from a type
+  | 'weak4' // takes 4× damage from a type
+  | 'immune' // takes no damage from a type
+  | 'region' // Alolan, Galarian or Hisuian form
+  | 'letter' // species name starts with a letter
+  | 'name' // species name shape
 
 export type FormValue = 'mega' | 'regional' | 'gmax'
 export type SizeValue = 'heavy' | 'tall' | 'tiny'
+export type RegionValue = 'Alolan' | 'Galarian' | 'Hisuian'
+/** long: 10+ letters; double: the same letter twice in a row; spaced: a space or hyphen; endsE: ends in E. */
+export type NameValue = 'long' | 'double' | 'spaced' | 'endsE'
 
 /** One condition of a category. Plain data, so it can be stored and sent as JSON. */
 export type Part =
@@ -30,6 +39,12 @@ export type Part =
   | { kind: 'eggGroup'; value: string }
   | { kind: 'ability'; value: string }
   | { kind: 'size'; value: SizeValue }
+  | { kind: 'weak'; value: string }
+  | { kind: 'weak4'; value: string }
+  | { kind: 'immune'; value: string }
+  | { kind: 'region'; value: RegionValue }
+  | { kind: 'letter'; value: string }
+  | { kind: 'name'; value: NameValue }
 
 /** A category is one to three parts, and an answer must fit all of them. */
 export type Category = readonly Part[]

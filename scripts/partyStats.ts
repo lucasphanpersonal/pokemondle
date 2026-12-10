@@ -34,7 +34,7 @@ interface Found {
 
 // Every category of up to 3 columns with at least the pool floor, grown part by part in catalog order.
 const found: Found[] = []
-const width = (part: Part) => (part.kind === 'pair' ? 2 : 1)
+const width = (part: Part) => categoryColumns([part])
 function grow(prefix: Part[], from: number, columns: number): void {
   if (prefix.length) found.push({ category: prefix, pool: poolOf(prefix, dataset) })
   for (let i = from; i < catalog.length; i++) {

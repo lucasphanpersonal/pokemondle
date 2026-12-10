@@ -3,7 +3,7 @@ import { buildSharedFiles } from '../../../scripts/lib/partyShared.ts'
 
 // Source files and committed copies are read as text by Vite (?raw), so this runs under Vitest without Node APIs.
 const sources = import.meta.glob<string>(
-  ['/src/lib/rng.ts', '/src/lib/party/categories.ts', '/src/lib/party/types.ts', '/src/config/partyConfig.ts', '/src/types/pokemon.ts', '/src/data/pokemon.json'],
+  ['/src/lib/rng.ts', '/src/lib/party/categories.ts', '/src/lib/party/types.ts', '/src/lib/party/typeChart.ts', '/src/config/partyConfig.ts', '/src/types/pokemon.ts', '/src/data/pokemon.json'],
   { query: '?raw', import: 'default', eager: true },
 )
 const committed = import.meta.glob<string>(['/supabase/functions/_shared/party/*'], { query: '?raw', import: 'default', eager: true })

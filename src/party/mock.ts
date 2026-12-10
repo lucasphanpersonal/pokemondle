@@ -17,7 +17,10 @@
  *   &players=8            players in the game, you included (default 3)
  *   &turn=them            whose turn it is first: me (default) or them (the player after you)
  *   &parts=3              the category: 1 (Fire type, default), 2 (Fire, Stage 2), 3 (Water, Gen 1, Stage 1),
- *                         words (Blue, Over 100 kg, Levitate), pair (Bug and Flying, Gen 4) or pure (Monotype Fire)
+ *                         words (Blue, Over 100 kg, Levitate), pair (Bug and Flying, Gen 4), pure (Monotype Fire),
+ *                         weak (4× weak to Ice, Stage 3), immune (Immune to Ground, Gen 4),
+ *                         names (Starts with S, Space or hyphen in name, Galarian form) or
+ *                         long (Weak to Fighting, Yellow, 10+ letter name)
  *   &out=1                the player after the one whose turn it is is out (0 lives)
  *   &out=all              everyone but the player on turn is out: the last one standing must still answer to win
  *   &answers=4            answers already said this round (default 2)
@@ -103,6 +106,10 @@ const CATEGORIES: Record<string, Category> = {
   words: [{ kind: 'color', value: 'Blue' }, { kind: 'size', value: 'heavy' }, { kind: 'ability', value: 'Levitate' }],
   pair: [{ kind: 'pair', value: ['Bug', 'Flying'] }, { kind: 'gen', value: 4 }],
   pure: [{ kind: 'pure', value: 'Fire' }],
+  weak: [{ kind: 'weak4', value: 'Ice' }, { kind: 'stage', value: 3 }],
+  immune: [{ kind: 'immune', value: 'Ground' }, { kind: 'gen', value: 4 }],
+  names: [{ kind: 'letter', value: 'S' }, { kind: 'name', value: 'spaced' }, { kind: 'region', value: 'Galarian' }],
+  long: [{ kind: 'name', value: 'long' }, { kind: 'weak', value: 'Fighting' }, { kind: 'color', value: 'Yellow' }],
 }
 
 /** The categories later rounds deal, by tier (round 1 uses &parts). */

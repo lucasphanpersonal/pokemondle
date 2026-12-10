@@ -21,10 +21,28 @@ import {
 } from './partyConfig.ts'
 import type { Pokemon } from './pokemon.ts'
 import { hashString, mulberry32 } from './rng.ts'
-import type { AnswerCheck, Category, DeckEntry, FormValue, Part, PartKind, SizeValue } from './types.ts'
+import { ATTACK_TYPES, effectiveness } from './typeChart.ts'
+import type { AnswerCheck, Category, DeckEntry, FormValue, NameValue, Part, PartKind, RegionValue, SizeValue } from './types.ts'
 
 /** Order parts are shown in: typing first, so the sentence reads "a Fire type, Stage 2". */
-const KIND_ORDER: readonly PartKind[] = ['pair', 'pure', 'type', 'stage', 'gen', 'color', 'form', 'eggGroup', 'ability', 'size']
+const KIND_ORDER: readonly PartKind[] = [
+  'pair',
+  'pure',
+  'type',
+  'weak4',
+  'weak',
+  'immune',
+  'stage',
+  'gen',
+  'color',
+  'form',
+  'region',
+  'eggGroup',
+  'ability',
+  'size',
+  'letter',
+  'name',
+]
 
 const FORM_LABEL: Record<FormValue, string> = { mega: 'Mega', regional: 'Regional', gmax: 'G-Max' }
 const FORM_CATEGORY: Record<FormValue, Pokemon['formCategory']> = { mega: 'mega', regional: 'regional', gmax: 'gmax' }
@@ -34,8 +52,45 @@ const SIZE_LABEL: Record<SizeValue, string> = {
   tiny: `under ${PARTY_CONFIG.tinyUnderM} m`,
 }
 
-/** Columns a part checks: a two-type pair checks both type columns. */
-const partColumns = (part: Part): number => (part.kind === 'pair' ? 2 : 1)
+const REGIONS: readonly RegionValue[] = ['Alolan', 'Galarian', 'Hisuian']
+const NAME_SHAPES: readonly NameValue[] = ['long', 'double', 'spaced', 'endsE']
+const NAME_LABEL: Record<NameValue, string> = {
+  long: `${PARTY_CONFIG.longNameLetters}+ letter name`,
+  double: 'Double letter in name',
+  spaced: 'Space or hyphen in name',
+  endsE: 'Name ends in E',
+}
+const NAME_PHRASE: Record<NameValue, string> = {
+  long: `with a name of ${PARTY_CONFIG.longNameLetters}+ letters`,
+  double: 'with a double letter in its name',
+  spaced: 'with a space or hyphen in its name',
+  endsE: 'whose name ends in E',
+}
+
+/** The species name's letters, accents removed ("Flabébé" -> "Flabebe", "Mr. Mime" -> "MrMime"). */
+const nameLetters = (p: Pokemon): string => p.speciesName.normalize('NFD').replace(/[^A-Za-z]/g, '')
+/** The species name with accents removed but punctuation kept, so "Ho-Oh" has no double letter. */
+const plainName = (p: Pokemon): string => p.speciesName.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+
+/** Whether an entry's species name has this shape. Forms use their species' name (Alolan Vulpix is "Vulpix"). */
+function nameFits(value: NameValue, p: Pokemon): boolean {
+  switch (value) {
+    case 'long':
+      return nameLetters(p).length >= PARTY_CONFIG.longNameLetters
+    case 'double':
+      return /([a-z])\1/i.test(plainName(p))
+    case 'spaced':
+      return /[ -]/.test(p.speciesName)
+    case 'endsE':
+      return /e$/i.test(nameLetters(p))
+  }
+}
+
+/** First letter of the species name, upper case ("V" for Alolan Vulpix). */
+const firstLetter = (p: Pokemon): string => nameLetters(p).charAt(0).toUpperCase()
+
+/** Columns a part counts as: a two-type pair checks both type columns, and 4× weak is about as hard as a pair. */
+const partColumns = (part: Part): number => (part.kind === 'pair' || part.kind === 'weak4' ? 2 : 1)
 
 export const categoryColumns = (category: Category): number => category.reduce((n, p) => n + partColumns(p), 0)
 
@@ -67,6 +122,18 @@ export function partFits(part: Part, p: Pokemon): boolean {
       if (part.value === 'heavy') return p.weight > PARTY_CONFIG.heavyOverKg
       if (part.value === 'tall') return p.height > PARTY_CONFIG.tallOverM
       return p.height < PARTY_CONFIG.tinyUnderM
+    case 'weak':
+      return effectiveness(part.value, p.type1, p.type2) >= 2
+    case 'weak4':
+      return effectiveness(part.value, p.type1, p.type2) === 4
+    case 'immune':
+      return effectiveness(part.value, p.type1, p.type2) === 0
+    case 'region':
+      return p.formCategory === 'regional' && p.name.startsWith(`${part.value} `)
+    case 'letter':
+      return firstLetter(p) === part.value
+    case 'name':
+      return nameFits(part.value, p)
   }
 }
 
@@ -121,6 +188,18 @@ export function partLabel(part: Part): string {
       return part.value
     case 'size':
       return capitalise(SIZE_LABEL[part.value])
+    case 'weak':
+      return `Weak to ${part.value}`
+    case 'weak4':
+      return `4× weak to ${part.value}`
+    case 'immune':
+      return `Immune to ${part.value}`
+    case 'region':
+      return `${part.value} form`
+    case 'letter':
+      return `Starts with ${part.value}`
+    case 'name':
+      return NAME_LABEL[part.value]
   }
 }
 
@@ -128,6 +207,26 @@ const capitalise = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 
 /** The chips for a category's card, in display order: ["Fire type", "Stage 2"]. */
 export const categoryParts = (category: Category): string[] => sortParts(category).map(partLabel)
+
+/** How a part reads after "Pokémon" in a sentence ("weak to Ice"), or null if it reads before it ("Gen 4"). */
+function tailPhrase(part: Part): string | null {
+  switch (part.kind) {
+    case 'ability':
+      return `with ${part.value}`
+    case 'weak':
+      return `weak to ${part.value}`
+    case 'weak4':
+      return `4× weak to ${part.value}`
+    case 'immune':
+      return `immune to ${part.value}`
+    case 'letter':
+      return `starting with ${part.value}`
+    case 'name':
+      return NAME_PHRASE[part.value]
+    default:
+      return null
+  }
+}
 
 /** How a part reads inside a sentence. */
 function partPhrase(part: Part): string {
@@ -143,15 +242,18 @@ function partPhrase(part: Part): string {
   }
 }
 
-/** The category as a phrase for the turn prompt: "a Fire type, Stage 2", "a Blue Pokémon", "a Pokémon with Levitate". */
+/**
+ * The category as a phrase for the turn prompt: "a Fire type, Stage 2", "a Blue Pokémon", "a Pokémon with Levitate",
+ * "a Gen 4 Pokémon weak to Ice and starting with S".
+ */
 export function categorySentence(category: Category): string {
   const parts = sortParts(category)
-  const ability = parts.find((p) => p.kind === 'ability')
-  const rest = parts.filter((p) => p !== ability)
+  const tails = parts.map(tailPhrase).filter((t): t is string => t !== null)
+  const rest = parts.filter((p) => tailPhrase(p) === null)
   const hasTyping = rest.some((p) => p.kind === 'type' || p.kind === 'pure' || p.kind === 'pair')
   let text = rest.map(partPhrase).join(', ')
   if (!hasTyping) text = text ? `${text} Pokémon` : 'Pokémon'
-  if (ability) text += ` with ${ability.value}`
+  if (tails.length) text += ` ${tails.join(' and ')}`
   return `${article(text)} ${text}`
 }
 
@@ -159,7 +261,8 @@ export function categorySentence(category: Category): string {
 // Answer check
 
 /** Why an entry doesn't fit a part, as a short friendly sentence. */
-function failReason(part: Part, name: string): string {
+function failReason(part: Part, p: Pokemon): string {
+  const name = p.name
   switch (part.kind) {
     case 'type':
       return `${name} isn't ${article(part.value)} ${part.value} type`
@@ -179,6 +282,29 @@ function failReason(part: Part, name: string): string {
       return `${name} doesn't have ${part.value}`
     case 'size':
       return `${name} isn't ${SIZE_LABEL[part.value]}`
+    case 'weak':
+    case 'weak4':
+    case 'immune':
+      return `${name} isn't ${partLabel(part).replace(/^Weak|^Immune/, (w) => w.toLowerCase())}`
+    case 'region':
+      return `${name} isn't ${article(part.value)} ${part.value} form`
+    case 'letter':
+      return `${p.speciesName} doesn't start with ${part.value}`
+    case 'name':
+      return nameFailReason(part.value, p.speciesName)
+  }
+}
+
+function nameFailReason(value: NameValue, speciesName: string): string {
+  switch (value) {
+    case 'long':
+      return `${speciesName} has fewer than ${PARTY_CONFIG.longNameLetters} letters`
+    case 'double':
+      return `${speciesName} has no double letter`
+    case 'spaced':
+      return `${speciesName} has no space or hyphen`
+    case 'endsE':
+      return `${speciesName} doesn't end in E`
   }
 }
 
@@ -189,7 +315,7 @@ function failReason(part: Part, name: string): string {
  */
 export function checkAnswer(category: Category, pokemon: Pokemon, usedIds: ReadonlySet<number>): AnswerCheck {
   for (const part of sortParts(category)) {
-    if (!partFits(part, pokemon)) return { ok: false, why: 'part', part, reason: failReason(part, pokemon.name) }
+    if (!partFits(part, pokemon)) return { ok: false, why: 'part', part, reason: failReason(part, pokemon) }
   }
   if (usedIds.has(pokemon.id)) return { ok: false, why: 'used', reason: `${pokemon.name} was already said` }
   return { ok: true }
@@ -289,7 +415,13 @@ function buildCatalog(dataset: readonly Pokemon[]): Part[] {
   const types = new Set<string>()
   const pairs = new Map<string, readonly [string, string]>()
   const forms = new Set<FormValue>()
-  const lists = { gen: new Set<number>(), color: new Set<string>(), egg: new Set<string>(), ability: new Set<string>() }
+  const lists = {
+    gen: new Set<number>(),
+    color: new Set<string>(),
+    egg: new Set<string>(),
+    ability: new Set<string>(),
+    letter: new Set<string>(),
+  }
   for (const p of dataset) {
     types.add(p.type1)
     if (p.type2) {
@@ -301,6 +433,7 @@ function buildCatalog(dataset: readonly Pokemon[]): Part[] {
     lists.color.add(p.color)
     p.eggGroups.forEach((g) => lists.egg.add(g))
     p.abilities.forEach((a) => lists.ability.add(a))
+    lists.letter.add(firstLetter(p))
     for (const f of Object.keys(FORM_CATEGORY) as FormValue[]) if (p.formCategory === FORM_CATEGORY[f]) forms.add(f)
   }
   const asc = <T extends string | number>(set: Set<T>): T[] => [...set].sort()
@@ -315,12 +448,21 @@ function buildCatalog(dataset: readonly Pokemon[]): Part[] {
     ...asc(lists.egg).map((value): Part => ({ kind: 'eggGroup', value })),
     ...asc(lists.ability).map((value): Part => ({ kind: 'ability', value })),
     ...(['heavy', 'tall', 'tiny'] as const).map((value): Part => ({ kind: 'size', value })),
+    ...ATTACK_TYPES.map((value): Part => ({ kind: 'weak', value })),
+    ...ATTACK_TYPES.map((value): Part => ({ kind: 'weak4', value })),
+    // Ghost types are the only ones immune to both Normal and Fighting, so Fighting would just repeat Normal.
+    ...ATTACK_TYPES.filter((t) => t !== 'Fighting').map((value): Part => ({ kind: 'immune', value })),
+    ...REGIONS.map((value): Part => ({ kind: 'region', value })),
+    ...asc(lists.letter).map((value): Part => ({ kind: 'letter', value })),
+    ...NAME_SHAPES.map((value): Part => ({ kind: 'name', value })),
   ]
-  // Drop parts nobody fits, and abilities that are too rare to be a fair category (the index is registered already).
-  return parts.filter((part) => {
-    const n = poolOf([part], dataset)
-    return part.kind === 'ability' ? n >= PARTY_CONFIG.abilityMinPool : n > 0
-  })
+  // Drop parts nobody fits, and parts too rare to be a fair category (the index is registered already).
+  const minPool: Partial<Record<PartKind, number>> = {
+    ability: PARTY_CONFIG.abilityMinPool,
+    letter: PARTY_CONFIG.letterMinPool,
+    weak4: PARTY_CONFIG.weak4MinPool,
+  }
+  return parts.filter((part) => poolOf([part], dataset) >= Math.max(1, minPool[part.kind] ?? 0))
 }
 
 /** Every part a dataset supports (abilities with too few entries are left out). */
@@ -348,8 +490,15 @@ function pickWeighted(kinds: readonly PartKind[], weights: Readonly<Record<strin
   return kinds[kinds.length - 1]
 }
 
-/** Parts that may not be combined: the three typing parts all check the types, so only one is allowed. */
-export const partFamily = (part: Part): string => (part.kind === 'type' || part.kind === 'pure' || part.kind === 'pair' ? 'typing' : part.kind)
+/** Kinds that check the types (matchups follow from the types), so only one of them is allowed in a category. */
+const TYPING_KINDS: ReadonlySet<PartKind> = new Set(['type', 'pure', 'pair', 'weak', 'weak4', 'immune'])
+
+/**
+ * Parts that may not be combined: the typing parts all check the types, so only one is allowed; a region is a kind of
+ * regional form, so it doesn't go with a form part.
+ */
+export const partFamily = (part: Part): string =>
+  TYPING_KINDS.has(part.kind) ? 'typing' : part.kind === 'region' ? 'form' : part.kind
 
 export interface DealOptions {
   /** Start the deck at this tier's first round (the host's "starting tier"). Round numbers in the deck still count from 1. */

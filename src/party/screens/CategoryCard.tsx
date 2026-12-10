@@ -43,7 +43,13 @@ function WordChip({ text, swatch }: { text: string; swatch?: string }) {
   )
 }
 
-/** One part of the category as its chip(s). A monotype is "MONOTYPE" + the type; a pair is both types. */
+/** The words before the type on a matchup chip ("Weak to" + the ICE label). */
+const MATCHUP_WORDS = { weak: 'Weak to', weak4: '4× weak to', immune: 'Immune to' } as const
+
+/**
+ * One part of the category as its chip(s). A monotype is "MONOTYPE" + the type; a pair is both types; a matchup is its
+ * words + the type ("Weak to" ICE).
+ */
 function PartChip({ part }: { part: Part }) {
   const label = partLabel(part)
   let body
@@ -69,6 +75,16 @@ function PartChip({ part }: { part: Part }) {
       break
     case 'color':
       body = <WordChip text={label} swatch={COLOR_SWATCH[part.value]} />
+      break
+    case 'weak':
+    case 'weak4':
+    case 'immune':
+      body = (
+        <>
+          <WordChip text={MATCHUP_WORDS[part.kind]} />
+          <TypeChip type={part.value} />
+        </>
+      )
       break
     default:
       body = <WordChip text={label} />
