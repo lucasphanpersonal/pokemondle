@@ -24,7 +24,8 @@
  *                         long (Weak to Fighting, Yellow, 10+ letter name),
  *                         rarity (Dragon type, Pseudo-legendary line, Can learn Flamethrower),
  *                         legend (Legendary, Genderless, Can learn Thunderbolt), evo (Normal type, Evolves by happiness),
- *                         group (Starter line, Gen 4, Name ends in E), eevee (Eeveelution) or split (Split evolution line, Gen 2)
+ *                         group (Starter line, Gen 4, Name ends in E), eevee (Eeveelution), split (Split evolution line, Gen 2) or
+ *                         chain (Water type, Chain)
  *   &out=1                the player after the one whose turn it is is out (0 lives)
  *   &out=all              everyone but the player on turn is out: the last one standing must still answer to win
  *   &answers=4            answers already said this round (default 2)
@@ -57,14 +58,18 @@
  * The game over screen:
  *   ?mock=over            open it straight away (with &players=2..8, &as=guest, &winner=me, &hardest=none, &end=gone,
  *                         &end=none: the last one standing ran out on their last life, so nobody won)
+ *
+ * Solo (&players=1, or Host a room then Start alone): every answer is a new round, "Got it!" for SOLO_CLEARED_MS and the
+ * next category with no 3, 2, 1; the game ends when the lives run out. ?mock=over&players=1 is a solo game over
+ * (&answers=N named, default 9).
  */
 import { useEffect, useRef, useState } from 'react'
 import { PARTY_CONFIG, tierForRound, type TierId } from '../config/partyConfig.ts'
 import { unusedEntries } from '../lib/party/categories.ts'
 import type { Category } from '../lib/party/types.ts'
 import { POKEDEX, POKEDEX_BY_ID } from '../lib/pokedex.ts'
-import { checkLocally, isLastTurnOfLap, nextRoundStarter, answersLeftFor, usedIds } from './game.ts'
-import { alsoFitSeed, CLEARED_MS, roundEndKey, TIMEUP_ROUND_MS, timeoutKey } from './moments.ts'
+import { checkLocally, isLastTurnOfLap, nextRoundStarter, answersLeftFor, chainLetterFor, usedIds } from './game.ts'
+import { alsoFitSeed, CLEARED_MS, roundEndKey, SOLO_CLEARED_MS, TIMEUP_ROUND_MS, timeoutKey } from './moments.ts'
 import type { PartyRoute } from './route.ts'
 import type {
   GameAnswer,
@@ -121,6 +126,7 @@ const CATEGORIES: Record<string, Category> = {
   eevee: [{ kind: 'group', value: 'eeveelution' }],
   resist: [{ kind: 'resist4', value: 'Grass' }, { kind: 'gen', value: 3 }],
   split: [{ kind: 'group', value: 'splitEvo' }, { kind: 'gen', value: 2 }],
+  chain: [{ kind: 'type', value: 'Water' }, { kind: 'chain', value: 'last' }],
 }
 
 /** The categories later rounds deal, by tier (round 1 uses &parts). */
@@ -183,6 +189,7 @@ function gameFor(lobby: LobbyView, q: URLSearchParams): MockGame {
     tier: tier.id,
     category,
     left: answersLeftFor(category, answers, POKEDEX, POKEDEX_BY_ID),
+    chainLetter: chainLetterFor(category, answers, POKEDEX, POKEDEX_BY_ID),
     players,
     meId: lobby.meId,
     turnPlayerId: players[turnAt].id,
@@ -194,6 +201,7 @@ function gameFor(lobby: LobbyView, q: URLSearchParams): MockGame {
     startLives: lobby.settings.lives,
     answers,
     roundEnd: null,
+    ...(players.length === 1 ? { solo: true, gameAnswers: answers } : {}),
     lapTurns: answers.map((a) => a.playerId),
     // Whoever started this lap: the player who answered first (answers go back from the one on turn), or the one on turn.
     roundStarter: players[(((turnAt - answers.length) % players.length) + players.length) % players.length].id,
@@ -206,7 +214,7 @@ function gameFor(lobby: LobbyView, q: URLSearchParams): MockGame {
 /** &miss: a wrong guess by `by` on the first turn (part: doesn't fit, used: the newest answer again, long: a long name). */
 function mockMiss(kind: string | null, category: Category, answers: GameAnswer[], by: { id: string; nickname: string }): GameView['miss'] {
   if (!kind) return null
-  const wrong = (p: (typeof POKEDEX)[number]) => !checkLocally(category, p, answers, POKEDEX_BY_ID).ok
+  const wrong = (p: (typeof POKEDEX)[number]) => !checkLocally(category, p, answers, POKEDEX_BY_ID, POKEDEX).ok
   const pick =
     kind === 'used' && answers[0]
       ? POKEDEX_BY_ID.get(answers[0].pokemonId)
@@ -214,7 +222,7 @@ function mockMiss(kind: string | null, category: Category, answers: GameAnswer[]
         ? [...POKEDEX].filter(wrong).sort((a, b) => b.name.length - a.name.length)[0]
         : POKEDEX.find((p) => p.name === 'Pikachu' && wrong(p)) ?? POKEDEX.find(wrong)
   if (!pick) return null
-  const check = checkLocally(category, pick, answers, POKEDEX_BY_ID)
+  const check = checkLocally(category, pick, answers, POKEDEX_BY_ID, POKEDEX)
   if (check.ok) return null
   return { id: 'm1', playerId: by.id, nickname: by.nickname, pokemonId: pick.id, why: check.why, reason: check.reason, turnNo: 1 }
 }
@@ -242,7 +250,8 @@ function nextLiving(game: Pick<GameView, 'players'>, id: string | null): string 
 function nextRound(game: MockGame, pauseMs: number = CLEARED_MS): MockGame {
   const starter = nextRoundStarter(game.players, game.roundStarter)
   // With &countdown=1 a new round has its lead-in too (the round-end moment first, as on the server).
-  const lead = new URLSearchParams(location.search).get('countdown') === '1' ? LEAD_MS + pauseMs : 0
+  // A solo answer always has the server's short lead (no count); everything else only with &countdown=1.
+  const lead = pauseMs === SOLO_CLEARED_MS ? SOLO_CLEARED_MS : new URLSearchParams(location.search).get('countdown') === '1' ? LEAD_MS + pauseMs : 0
   const round = game.round + 1
   const tier = tierForRound(round)
   const category = categoryForRound(round)
@@ -253,6 +262,7 @@ function nextRound(game: MockGame, pauseMs: number = CLEARED_MS): MockGame {
     category,
     answers: [],
     left: answersLeftFor(category, [], POKEDEX, POKEDEX_BY_ID),
+    chainLetter: null,
     turnPlayerId: starter,
     roundStarter: starter,
     turnNo: game.turnNo + 1,
@@ -269,7 +279,7 @@ function nextRound(game: MockGame, pauseMs: number = CLEARED_MS): MockGame {
  * way the next category starts with the player after the previous round's starter.
  */
 function endLap(game: MockGame, exhausted: boolean): MockGame {
-  const next = nextRound(game)
+  const next = nextRound(game, game.solo ? SOLO_CLEARED_MS : CLEARED_MS)
   const key = roundEndKey(1, game.round)
   const fromTier = game.tier
   // The ended round's answers stay on screen for the banner, which names the one that ended it.
@@ -279,7 +289,7 @@ function endLap(game: MockGame, exhausted: boolean): MockGame {
     roundEnd:
       game.lapFails > 0
         ? { kind: 'round_over', key, round: game.round, exhausted, ...said, fails: game.lapFails, fromTier, toTier: next.tier }
-        : { kind: 'cleared', key, round: game.round, exhausted, ...said, fromTier, toTier: next.tier },
+        : { kind: 'cleared', key, round: game.round, exhausted, ...said, fromTier, toTier: next.tier, ...(game.solo ? { solo: true } : {}) },
   }
 }
 
@@ -293,6 +303,8 @@ const lapDone = (g: Pick<MockGame, 'players' | 'lapTurns'>): boolean => g.player
 function passTurn(game: MockGame, by: string, pokemonId: number, n: number): MockGame | MockWin {
   const player = game.players.find((p) => p.id === by)
   const answers = [{ id: `m${n}`, pokemonId, playerId: by, nickname: player?.nickname ?? '?' }, ...game.answers]
+  // Solo: every answer ends the lap, and the run goes on.
+  if (game.solo) return endLap({ ...game, answers, lapTurns: [by], gameAnswers: [answers[0], ...(game.gameAnswers ?? [])] }, false)
   // The last player standing answered: they win.
   if (game.players.filter((p) => !p.out).length === 1) {
     return { game: { ...game, answers }, win: { category: game.category, pokemonId, playerId: by, nickname: player?.nickname ?? '?' }, cleared: game.lapFails === 0 }
@@ -304,6 +316,7 @@ function passTurn(game: MockGame, by: string, pokemonId: number, n: number): Moc
   return withLap({
     ...played,
     left,
+    chainLetter: chainLetterFor(game.category, answers, POKEDEX, POKEDEX_BY_ID),
     turnPlayerId: nextLiving(game, by),
     turnNo: game.turnNo + 1,
     deadlineAt: Date.now() + game.seconds * 1000,
@@ -367,7 +380,8 @@ function overFrom(
   winningAnswer: GameOverView['winningAnswer'] = null,
 ): GameOverView {
   const living = game.players.filter((p) => !p.out && !gone.includes(p.id))
-  const winner = living.length === 1 ? living[0] : null
+  const solo = game.players.length === 1
+  const winner = living.length === 1 && !solo ? living[0] : null
   const rows: ResultPlayer[] = game.players
     .map((p) => ({
       id: p.id,
@@ -388,6 +402,8 @@ function overFrom(
     code: game.code,
     meId: game.meId,
     isHost: lobby.hostId === game.meId,
+    ...(solo ? { solo: true } : {}),
+    gameKey: `mock|${game.code}|${stats.cleared.length}|${Object.values(stats.answers).join(',')}`,
     winner: winner ? { id: winner.id, nickname: winner.nickname, icon: winner.icon } : null,
     players: rows,
     hardest: hardest ? { category: hardest.category, tier: hardest.tier } : null,
@@ -403,6 +419,17 @@ function overFrom(
  */
 function overFor(lobby: LobbyView, q: URLSearchParams): GameOverView {
   const base = gameFor(lobby, new URLSearchParams({ round: '14' }))
+  if (base.players.length === 1) {
+    // A solo run that ended on its last life (round 14, after &answers=N good answers).
+    const me = base.players[0]
+    const game: MockGame = { ...base, round: 14, tier: 'expert', category: CATEGORIES['3'], answers: [], players: [{ ...me, lives: 1, out: false }] }
+    const stats: MockStats = {
+      answers: { [me.id]: Number(q.get('answers') ?? 9) },
+      cleared: q.get('hardest') === 'none' ? [] : [{ category: DECK.hard[0], tier: 'hard', round: 9 }],
+    }
+    const end = timeOut(game)
+    return overFrom({ ...game, players: end.game.players }, lobby, stats, end.end)
+  }
   const meAt = base.players.findIndex((p) => p.id === lobby.meId)
   const winnerAt = q.get('winner') === 'me' ? meAt : base.players.findIndex((p) => p.id !== lobby.meId)
   // In a bigger room one player left during the game (still listed, as "Left"); &end=gone shows that in any room.
@@ -498,6 +525,7 @@ export function useMockParty(route: PartyRoute): PartyController & { inGame: boo
         if (kind === 'timeout' || kind === 'out' || kind === 'lap') return timeOut(g)
         const by = g.turnPlayerId ?? g.meId
         const pick = unusedEntries(g.category, POKEDEX, usedIds(g.answers, POKEDEX_BY_ID))[0]
+        if (g.solo && pick) return passTurn(g, by, pick.id, ++counter.current)
         const answered = pick ? { ...g, answers: [{ id: 'mx', pokemonId: pick.id, playerId: by, nickname: g.players.find((p) => p.id === by)?.nickname ?? '?' }, ...g.answers] } : g
         return endLap(answered, false)
       })
@@ -584,7 +612,7 @@ export function useMockParty(route: PartyRoute): PartyController & { inGame: boo
       const p = POKEDEX_BY_ID.get(pokemonId)
       if (!g || !p || g.turnPlayerId !== g.meId) return { ok: false, reason: "It's not your turn." }
       if (g.deadlineAt !== null && Date.now() > g.deadlineAt + PARTY_CONFIG.graceMs) return { ok: false, reason: 'Too late!' }
-      const check = checkLocally(g.category, p, g.answers, POKEDEX_BY_ID)
+      const check = checkLocally(g.category, p, g.answers, POKEDEX_BY_ID, POKEDEX)
       if (!check.ok) return { ok: false, reason: check.reason }
       step((cur) => passTurn(cur, cur.meId, pokemonId, ++counter.current))
       return { ok: true }

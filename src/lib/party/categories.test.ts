@@ -14,9 +14,13 @@ import {
   fitsCategory,
   fittingEntries,
   partCatalog,
+  isChain,
+  chainLetter,
+  lastLetter,
   partFamily,
   partFits,
   partKey,
+  smallPairing,
   poolOf,
   answersLeft,
   unusedEntries,
@@ -387,6 +391,65 @@ describe('labels', () => {
   })
 })
 
+describe('chain', () => {
+  const chain: Category = [{ kind: 'chain', value: 'last' }]
+  const fireChain: Category = [{ kind: 'type', value: 'Fire' }, { kind: 'chain', value: 'last' }]
+  it('reads the last letter of the species name', () => {
+    expect(lastLetter(byName('Pikachu'))).toBe('U')
+    expect(lastLetter(byName('Mr. Mime'))).toBe('E')
+    expect(lastLetter(byName('Porygon-Z'))).toBe('Z')
+    expect(lastLetter(byName('Alolan Vulpix'))).toBe('X')
+  })
+  it('needs the last letter of the answer before, and any letter for the first answer', () => {
+    expect(isChain(chain)).toBe(true)
+    expect(isChain([{ kind: 'type', value: 'Fire' }])).toBe(false)
+    expect(chainLetter(chain, dex, none, null)).toBeNull()
+    expect(chainLetter([{ kind: 'type', value: 'Fire' }], dex, none, byName('Pikachu'))).toBeNull()
+    expect(chainLetter(chain, dex, none, byName('Pikachu'))).toBe('U')
+    const used = new Set([byName('Pikachu').id])
+    expect(checkAnswer(chain, byName('Umbreon'), used, 'U')).toEqual({ ok: true })
+    expect(checkAnswer(chain, byName('Charmander'), used, 'U')).toEqual({
+      ok: false,
+      why: 'part',
+      part: chain[0],
+      reason: "Charmander doesn't start with U",
+    })
+    // Parts first, then the letter, then "already said".
+    expect(checkAnswer(fireChain, byName('Squirtle'), used, 'U')).toMatchObject({ reason: "Squirtle isn't a Fire type" })
+    expect(checkAnswer(chain, byName('Pikachu'), used, 'P')).toMatchObject({ why: 'used' })
+  })
+  it('frees the letter at a dead end, so a chain never runs out before its pool does', () => {
+    // No Fire type starts with U, so after Pikachu any Fire type will do.
+    expect(fittingEntries(fireChain, dex).some((p) => p.name.startsWith('U'))).toBe(false)
+    expect(chainLetter(fireChain, dex, none, byName('Pikachu'))).toBeNull()
+    // Once every Fire type starting with the letter has been said, the letter is free too.
+    const rs = fittingEntries(fireChain, dex).filter((p) => p.speciesName.startsWith('R'))
+    expect(rs.length).toBeGreaterThan(0)
+    expect(chainLetter(fireChain, dex, none, byName('Charmander'))).toBe('R')
+    expect(chainLetter(fireChain, dex, new Set(rs.map((p) => p.id)), byName('Charmander'))).toBeNull()
+  })
+  it('counts and suggests only answers with the letter', () => {
+    const withN = answersLeft(fireChain, dex, none, 'N')
+    expect(withN).toBe(fittingEntries(fireChain, dex).filter((p) => p.speciesName.startsWith('N')).length)
+    expect(answersLeft(fireChain, dex, none, null)).toBe(poolOf(fireChain, dex))
+    for (const p of alsoFit(fireChain, dex, none, 'seed', 3, 'N')) expect(p.speciesName.startsWith('N')).toBe(true)
+  })
+  it('says the letter in the turn prompt and shows a Chain chip', () => {
+    expect(categorySentence(fireChain, 'N')).toBe('a Fire type starting with N')
+    expect(categorySentence(chain, null)).toBe('a Pokémon starting with any letter')
+    expect(categoryParts(fireChain)).toEqual(['Fire type', 'Chain'])
+  })
+  it('is never dealt with a "Starts with" part, and is judged on a tenth of its pool', () => {
+    for (let i = 0; i < 40; i++) {
+      for (const e of dealDeck(`chain-${i}`, 4, dex)) {
+        if (!isChain(e.category)) continue
+        expect(e.category.some((p) => p.kind === 'letter')).toBe(false)
+        expect(Math.floor(e.pool / PARTY_CONFIG.chainPoolDivisor)).toBeLessThanOrEqual(PARTY_TIERS.find((t) => t.id === e.tier)!.maxPool)
+      }
+    }
+  }, 60_000)
+})
+
 describe('edge cases', () => {
   it('an empty category fits nothing and has an empty pool', () => {
     expect(fitsCategory([], byName('Charmander'))).toBe(false)
@@ -544,7 +607,8 @@ describe('dealDeck', () => {
     for (let i = 0; i < 60; i++) {
       for (const { category, pool } of dealDeck(`idle-${i}`, 3, dex)) {
         if (category.length < 2) continue
-        for (const part of category) expect(poolOf(category.filter((q) => q !== part), dex)).toBeGreaterThan(pool)
+        // A chain's letter isn't in the pool (it changes every answer), so it is never idle.
+        for (const part of category.filter((q) => q.kind !== 'chain')) expect(poolOf(category.filter((q) => q !== part), dex)).toBeGreaterThan(pool)
       }
     }
   }, 60_000)
@@ -557,6 +621,22 @@ describe('dealDeck', () => {
     }
   })
 
+  it("never deals a chain as a game's first round (its first answer could be any Pokémon)", () => {
+    for (let n = 0; n < 500; n++) expect(isChain(dealDeck(`first-${n}`, 2, dex, { size: 1 })[0].category)).toBe(false)
+  })
+
+  it('sometimes deals a form with a type in Medium ("Mega, Dragon type"), never in one-column Easy', () => {
+    let formType = 0
+    for (let n = 0; n < 200; n++) {
+      for (const e of dealDeck(`form-${n}`, 4, dex, { size: 15 })) {
+        const form = e.category.some((p) => p.kind === 'form' || p.kind === 'region')
+        if (form && e.tier === 'easy') expect(e.category).toHaveLength(1)
+        if (form && e.tier === 'medium' && e.category.length === 2 && e.category.some((p) => p.kind === 'type')) formType++
+      }
+    }
+    expect(formType).toBeGreaterThan(0)
+  })
+
   it('1,000 seeded decks for 8 players always keep the pool rule, with no repeats and no back-to-back part', () => {
     for (let n = 0; n < 1000; n++) {
       const deck = dealDeck(`game-${n}`, 8, dex)
@@ -565,11 +645,12 @@ describe('dealDeck', () => {
       deck.forEach((entry, i) => {
         const tier = PARTY_TIERS.find((t) => t.id === entry.tier)!
         expect(entry.pool, `deck ${n} round ${i + 1}`).toBeGreaterThanOrEqual(tier.id === 'expert' ? 6 : 16)
-        const pairRelief = tier.pairMinPool !== undefined && entry.category.some((p) => p.kind === 'pair')
+        const pairRelief = tier.pairMinPool !== undefined && smallPairing(entry.category)
         expect(entry.pool, `deck ${n} round ${i + 1}`).toBeGreaterThanOrEqual(
           pairRelief ? Math.max(16, Math.min(tier.minPool, tier.pairMinPool!)) : requiredPool(tier, 8),
         )
-        expect(entry.pool).toBeLessThanOrEqual(tier.maxPool)
+        // A chain is judged on the share of its pool one turn can use.
+        expect(isChain(entry.category) ? Math.floor(entry.pool / PARTY_CONFIG.chainPoolDivisor) : entry.pool).toBeLessThanOrEqual(tier.maxPool)
         const key = categoryKey(entry.category)
         expect(seen.has(key), `deck ${n} repeats ${key}`).toBe(false)
         seen.add(key)

@@ -225,6 +225,7 @@ interface ClearedPanelProps {
  *   ("Now: Hard").
  * - Round over (somebody failed in the lap): "Round over!" and "New category!" (or the new tier), no stars and no
  *   fanfare.
+ * - A solo answer: "Got it!" between the stars, for SOLO_CLEARED_MS; the fanfare only when the tier changes.
  * Both show the answer that ended the round under the headline, with its sprite ("Brock: Charizard", "You: …" on the
  * answerer's screen), at once rather than typed: the room has already moved on to the next category. The same when the
  * pool ran out.
@@ -235,9 +236,12 @@ export function ClearedPanel({ end, startedAt, endsAt, meId, reduceMotion, onDon
   const now = useClockUntil(endsAt + 100)
   const frame = clearedFrame(startedAt, title.length, now, reduceMotion)
 
+  // A solo answer clears a round every time: the fanfare is kept for when it reaches a new tier ("Now: Hard"); the new
+  // answer's chime plays anyway.
+  const fanfare = cleared && (end.kind !== 'cleared' || !end.solo || detail !== null)
   useEffect(() => {
-    if (cleared) playParty('fanfare')
-  }, [cleared])
+    if (fanfare) playParty('fanfare')
+  }, [fanfare])
   const finished = now >= endsAt
   useEffect(() => {
     if (finished) onDone?.()

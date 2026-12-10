@@ -26,15 +26,15 @@ const TIER_NAMES = PARTY_TIERS.map((t) => t.name).join(', ')
  * so the text follows any tuning.
  */
 export function PartyHelpModal({ onClose }: PartyHelpModalProps) {
-  const { minPlayers, maxPlayers, livesMin, livesMax, livesDefault, turnTimes, turnTimeDefault } = PARTY_CONFIG
+  const { maxPlayers, livesMin, livesMax, livesDefault, turnTimes, turnTimeDefault } = PARTY_CONFIG
   const turnTimeList = `${turnTimes.slice(0, -1).join(', ')} or ${turnTimes[turnTimes.length - 1]}`
   return (
     <Modal title="How to play Party" onClose={onClose}>
       <div className="space-y-4 tx-10 leading-5">
         <p>
-          Pokémondle Party is a game for {minPlayers} to {maxPlayers} friends. Take turns naming a Pokémon that fits the
+          Pokémondle Party is a game for up to {maxPlayers} friends. Take turns naming a Pokémon that fits the
           category on screen, like <strong>Fire type</strong> or <strong>Fire type, Stage 2</strong>, before your time
-          runs out.
+          runs out. On your own, you can play it solo too.
         </p>
         <Rule title="Categories">
           <p>A category has one to three parts, and the answer must fit them all. A part can be:</p>
@@ -66,6 +66,11 @@ export function PartyHelpModal({ onClose }: PartyHelpModalProps) {
               <strong>Split evolution line</strong> (every stage of a line that branches, like Oddish, Eevee or Ralts) or{' '}
               <strong>Multiple Megas</strong> (Charizard, Mewtwo, Raichu, Absol, Garchomp and Lucario, with their Megas)
             </li>
+            <li>
+              a <strong>Chain</strong>: each answer starts with the last letter of the answer before (Pikachu, then
+              Umbreon). The round&apos;s first answer can start with any letter, and so can the next one when nothing left
+              that fits starts with the letter. The card shows the letter to use.
+            </li>
             <li>a move it can learn in any game: Surf, Fly, Cut, Flash, Earthquake, Thunderbolt, Ice Beam, Flamethrower, Psychic or Solar Beam</li>
             <li>
               the name: its first letter, {PARTY_CONFIG.longNameLetters}+ letters, a double letter, a space or hyphen, or
@@ -90,9 +95,9 @@ export function PartyHelpModal({ onClose }: PartyHelpModalProps) {
             Players take turns in the order shown in the players list. On your turn your timer (Voltorb) runs and the box under the category sends your answer. Name a
             Pokémon that fits every part of the category and that nobody has named this round. A good answer passes the
             turn to the next player. Every round opens with a 3, 2, 1, Go! countdown, so the first player gets the same time as
-            everyone else: the timer and the search box start at Go.
+            everyone else: the category is hidden until Go, and the timer and the search box start then.
           </p>
-          <p className="mt-2">Forms count as their own answers: Alolan Ninetales is an Ice type, and Ninetales and Alolan Ninetales can both be named in a round if each fits. Naming the very same Pokémon twice doesn't.</p>
+          <p className="mt-2">Forms count as their own answers: Alolan Ninetales is an Ice type, and Ninetales and Alolan Ninetales can both be named in a round if each fits. Naming the very same Pokémon twice doesn't. To find a form, type the Pokémon's own name: Ponyta lists Galarian Ponyta too, but typing Galarian or Mega on its own lists no forms.</p>
           <p className="mt-2">
             While others play, you can queue up to {QUEUE_MAX} answers in the same box (tap one under the box to take it
             out). When your turn starts, the first one that still fits and hasn't been said is sent for you; any that were
@@ -125,6 +130,14 @@ export function PartyHelpModal({ onClose }: PartyHelpModalProps) {
             turn and must name a Pokémon that fits to win. If they run out of time instead, they lose a life and try a new
             category; if that was their last life, nobody wins. The host can tap <strong>Play again</strong> for a new game with the same
             room and players, or anyone can <strong>Leave</strong>.
+          </p>
+        </Rule>
+        <Rule title="Playing solo">
+          <p>
+            The host can tap <strong>Start</strong> with nobody else in the room. Then every turn is yours: each good answer
+            brings the next category straight away (no 3, 2, 1), and the categories get harder every few answers. Running
+            out of time costs a life, and the game ends when your lives are gone. There's no winner: the game over screen
+            shows how many Pokémon you named and your best solo run on this device.
           </p>
         </Rule>
       </div>

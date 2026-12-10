@@ -1,5 +1,5 @@
 import { PARTY_TIERS } from '../config/partyConfig.ts'
-import { answersLeft, categoryParts, categorySentence, checkAnswer, partLabel } from '../lib/party/categories.ts'
+import { answersLeft, categoryParts, categorySentence, chainLetter, checkAnswer, partLabel } from '../lib/party/categories.ts'
 import type { AnswerCheck, Category, Part } from '../lib/party/types.ts'
 import type { Pokemon } from '../types/pokemon.ts'
 import type { GameAnswer, GamePlayer, GameView } from './types.ts'
@@ -121,19 +121,38 @@ export interface TurnText {
 /**
  * The turn's words: "Your turn! Name a Fire type, Stage 2!", or "Misty's turn: a Fire type, Stage 2." and "Misty is
  * thinking…". When only the player on turn is left they still have to answer to win: "Last one in! Name a Fire type,
- * Stage 2 to win!" / "Misty needs a Fire type, Stage 2 to win."
+ * Stage 2 to win!" / "Misty needs a Fire type, Stage 2 to win." `veiled` (the 3-2-1 lead-in before a round's first
+ * turn): the category stays secret until Go, so the words only say who goes first.
  */
-export function turnText(view: Pick<GameView, 'players' | 'turnPlayerId' | 'meId' | 'category'>): TurnText {
-  const sentence = categorySentence(view.category)
+export function turnText(
+  view: Pick<GameView, 'players' | 'turnPlayerId' | 'meId' | 'category' | 'chainLetter' | 'solo'>,
+  veiled = false,
+): TurnText {
+  const sentence = categorySentence(view.category, view.chainLetter ?? null)
   const turn = view.players.find((p) => p.id === view.turnPlayerId)
   const me = view.players.find((p) => p.id === view.meId)
+  // A solo game: every turn is the player's, with nobody to beat (watchers see whose run it is).
+  if (view.solo && turn) {
+    if (veiled) return turn.id === view.meId ? { mine: true, prompt: 'Get ready…', waiting: '' } : { mine: false, prompt: `${me ? '' : "You're watching. "}Get ready! ${turn.nickname}'s solo run goes on…`, waiting: 'Get ready…' }
+    return turn.id === view.meId
+      ? { mine: true, prompt: `Name ${sentence}!`, waiting: '' }
+      : { mine: false, prompt: `${me ? '' : "You're watching. "}${turn.nickname}'s solo run: ${sentence}.`, waiting: `${turn.nickname} is thinking…` }
+  }
   // The last player standing still has to answer to win.
   const lastOne = !!turn && !turn.out && view.players.filter((p) => !p.out).length === 1
+  const watching = !me ? "You're watching this game. " : me.out ? "You're out, so you're watching. " : ''
   if (turn && turn.id === view.meId) {
+    if (veiled) return { mine: true, prompt: lastOne ? 'Last one in! Get ready to answer to win…' : 'Get ready! You go first…', waiting: '' }
     return { mine: true, prompt: lastOne ? `Last one in! Name ${sentence} to win!` : `Your turn! Name ${sentence}!`, waiting: '' }
   }
-  const watching = !me ? "You're watching this game. " : me.out ? "You're out, so you're watching. " : ''
-  if (!turn) return { mine: false, prompt: `${watching}Next up: ${sentence}.`, waiting: 'Get ready…' }
+  if (!turn) return { mine: false, prompt: veiled ? `${watching}Get ready…` : `${watching}Next up: ${sentence}.`, waiting: 'Get ready…' }
+  if (veiled) {
+    return {
+      mine: false,
+      prompt: lastOne ? `${watching}Get ready! ${turn.nickname} must answer to win…` : `${watching}Get ready! ${turn.nickname} goes first…`,
+      waiting: 'Get ready…',
+    }
+  }
   if (lastOne) return { mine: false, prompt: `${watching}${turn.nickname} needs ${sentence} to win.`, waiting: `${turn.nickname} is thinking…` }
   return { mine: false, prompt: `${watching}${turn.nickname}'s turn: ${sentence}.`, waiting: `${turn.nickname} is thinking…` }
 }
@@ -145,13 +164,24 @@ export function usedIds(answers: readonly Pick<GameAnswer, 'pokemonId'>[], byId:
   return used
 }
 
-/** GameView.left for the room connection: answers that fit `category` and weren't said in `answers`. */
+/**
+ * A chain category's letter for the next answer (null: no chain, the round's first answer, or a dead end, so any letter
+ * goes). `answers` are this round's, newest first, so the first one is the answer before.
+ */
+export const chainLetterFor = (
+  category: Category,
+  answers: readonly Pick<GameAnswer, 'pokemonId'>[],
+  dataset: readonly Pokemon[],
+  byId: ReadonlyMap<number, Pokemon>,
+): string | null => chainLetter(category, dataset, usedIds(answers, byId), answers[0] ? byId.get(answers[0].pokemonId) : null)
+
+/** GameView.left for the room connection: answers that fit `category` (and a chain's letter) and weren't said in `answers`. */
 export const answersLeftFor = (
   category: Category,
   answers: readonly Pick<GameAnswer, 'pokemonId'>[],
   dataset: readonly Pokemon[],
   byId: ReadonlyMap<number, Pokemon>,
-): number => answersLeft(category, dataset, usedIds(answers, byId))
+): number => answersLeft(category, dataset, usedIds(answers, byId), chainLetterFor(category, answers, dataset, byId))
 
 /** Checks an answer on this browser before it's sent: the same check the server makes, so a wrong one needs no request. */
 export const checkLocally = (
@@ -159,7 +189,8 @@ export const checkLocally = (
   pokemon: Pokemon,
   answers: readonly Pick<GameAnswer, 'pokemonId'>[],
   byId: ReadonlyMap<number, Pokemon>,
-): AnswerCheck => checkAnswer(category, pokemon, usedIds(answers, byId))
+  dataset: readonly Pokemon[],
+): AnswerCheck => checkAnswer(category, pokemon, usedIds(answers, byId), chainLetterFor(category, answers, dataset, byId))
 
 /** How long a wrong answer's reason stays under the search box (a newer wrong answer replaces it and starts over). */
 export const WRONG_MS = 3000

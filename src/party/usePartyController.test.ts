@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 // The controller module pulls in the room connection; only its pure mapping is tested here.
 vi.mock('./useParty.ts', () => ({ PARTY_UNREACHABLE: 'x', useParty: () => null }))
-const { toGameView, toLobbyView, roundEndOf, toGameOverView } = await import('./usePartyController.ts')
+const { toGameView, toLobbyView, roundEndOf, toGameOverView, isSoloGame } = await import('./usePartyController.ts')
 import { initialPartyState, type AnswerRow, type CategoryRow, type PartyState, type PlayerRow, type RoomRow } from './state.ts'
 
 const room: RoomRow = {
@@ -183,5 +183,43 @@ describe('toGameOverView', () => {
     const view = toGameOverView('KPZW', stateOf(won, players, deck, []), 'a')!
     expect(view.winningAnswer).toEqual({ category: deck[1].parts, pokemonId: 6, playerId: 'b', nickname: 'B' })
     expect(view.finalTimeout).toBeNull()
+  })
+})
+
+describe('solo games', () => {
+  const solo: RoomRow = {
+    ...room,
+    status: 'over',
+    round: 6,
+    winner_id: null,
+    turn_player_id: null,
+    deadline: null,
+    last_event: { kind: 'timeout', round: 6, player_id: 'a', lives: 0, out: true, deck_no: 6, over: true },
+  }
+  const me = player('a', 0, { lives: 0, is_out: true, answers_given: 5 })
+
+  it('is solo when exactly one player got a seat, not when a bigger game dropped to one (gone players keep theirs)', () => {
+    expect(isSoloGame(stateOf(solo, [me, player('late', null)], [], []))).toBe(true)
+    expect(isSoloGame(stateOf(solo, [me, player('b', 1, { gone_at: '2026-11-27T11:30:00Z' })], [], []))).toBe(false)
+    expect(isSoloGame(stateOf(solo, [player('a', null)], [], []))).toBe(false)
+  })
+
+  it('the game over view says solo, with no winner and a key for the best run', () => {
+    const view = toGameOverView('KPZW', stateOf(solo, [me], [], []), 'a')!
+    expect(view).toMatchObject({ solo: true, winner: null, rounds: 6, gameKey: 'r|1' })
+    expect(view.players.map((p) => [p.id, p.answers])).toEqual([['a', 5]])
+    expect(view.finalTimeout).toMatchObject({ kind: 'timeout', out: true, gameOver: true })
+  })
+
+  it("the game view lists the whole run's answers, newest first", () => {
+    const playing: RoomRow = { ...room, round: 3, turn_player_id: 'a' }
+    const run: AnswerRow[] = [
+      { ...answers[0], id: 4, round: 1, pokemon_id: 1, species: 1 },
+      { ...answers[0], id: 6, round: 2, pokemon_id: 4, species: 4 },
+    ]
+    const view = toGameView('KPZW', playing, [player('a', 0)], category, [], 'a', 123, null, null, null, { gameAnswers: run })!
+    expect(view.solo).toBe(true)
+    expect(view.gameAnswers!.map((a) => a.pokemonId)).toEqual([4, 1])
+    expect(toGameView('KPZW', playing, [player('a', 0)], category, [], 'a', 123)!.solo).toBeUndefined()
   })
 })

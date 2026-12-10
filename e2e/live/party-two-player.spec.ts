@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { alsoFit, checkAnswer, fittingEntries } from '../../src/lib/party/categories.ts'
+import { alsoFit, chainLetter, checkAnswer, fittingEntries, unusedEntries } from '../../src/lib/party/categories.ts'
 import type { Category } from '../../src/lib/party/types.ts'
 import type { Pokemon } from '../../src/types/pokemon.ts'
 
@@ -81,6 +81,21 @@ async function categoryOf(room: Room): Promise<Category> {
     `party_categories?room_id=eq.${room.id}&game_no=eq.${room.game_no}&deck_no=eq.${room.category_no}&select=parts`,
   )
   return row.parts
+}
+
+/**
+ * The chain letter the next answer in `room`'s round needs (null when the category has no chain part, the round has no
+ * answer yet, or that letter is a dead end), and every unsaid entry that fits the category and that letter.
+ */
+async function nextFits(room: Room): Promise<{ letter: string | null; fits: Pokemon[] }> {
+  const category = await categoryOf(room)
+  const rows = await rest<{ pokemon_id: number }[]>(
+    `party_answers?room_id=eq.${room.id}&game_no=eq.${room.game_no}&round=eq.${room.round}&select=pokemon_id&order=id.desc`,
+  )
+  const used = new Set(rows.map((r) => r.pokemon_id))
+  const previous = rows[0] ? (BY_ID.get(rows[0].pokemon_id) ?? null) : null
+  const letter = chainLetter(category, DATASET, used, previous)
+  return { letter, fits: unusedEntries(category, DATASET, used, letter).filter((p) => TYPEABLE.has(p)) }
 }
 
 async function usedIds(room: Room): Promise<Set<number>> {
@@ -201,11 +216,16 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
   await Promise.all(
     [host.page, guest.page].map((p) => expect(p.getByTestId('party-countdown')).toBeVisible({ timeout: 5_000 })),
   )
-  // The starter's box stays locked while it counts.
+  // The starter's box stays locked while it counts, and the category is a secret on both screens until Go.
   await expect(pageOf(started.turn_player_id).getByLabel('Guess a Pokémon')).toBeDisabled()
+  for (const p of [host.page, guest.page]) {
+    await expect(p.getByTestId('party-category-veiled')).toBeVisible()
+    await expect(p.getByTestId('party-prompt')).toContainText('Get ready!')
+  }
   await Promise.all(
     [host.page, guest.page].map((p) => expect(p.getByTestId('party-countdown')).toHaveCount(0, { timeout: 10_000 })),
   )
+  for (const p of [host.page, guest.page]) await expect(p.getByTestId('party-category-veiled')).toHaveCount(0)
 
   // ---- Round 1: a wrong answer costs time only; meanwhile the second player (the guest, when the host starts) queues
   // two answers during the first player's turn: one that doesn't fit, then a good one. The first player answers, and
@@ -307,8 +327,7 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
   }
   // The next player answers in the same category: the lap is done, with a failure in it, so the round is over (not
   // cleared) and a new category comes up, started by the player after round 2's starter (p1), so p2.
-  const used2 = await usedIds(midLap)
-  const right2 = fittingEntries(await categoryOf(midLap), DATASET).find((p) => TYPEABLE.has(p) && !used2.has(p.id))!
+  const right2 = (await nextFits(midLap)).fits[0]
   await say(pageOf(p2), right2)
   // The answer that ended the round shows on the other screen too (it used to be skipped for the next category).
   await Promise.all([
@@ -328,9 +347,7 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
   // ---- Round 3 (p2 starts, then p1): p2 answers, then p1 lets the timer run out on the lap's last turn: time's up says the round is over and
   // every screen shows the same three "Also fit".
   {
-    const category = await categoryOf(round3)
-    const right = fittingEntries(category, DATASET).find((p) => TYPEABLE.has(p))!
-    await say(pageOf(p2), right)
+    await say(pageOf(p2), (await nextFits(round3)).fits[0])
   }
   const lapEnd = await waitRoom(roomId, (r) => r.last_event?.kind === 'timeout' && r.last_event.round === 3, 'round 3: last turn ran out', 25_000)
   expect(lapEnd.last_event?.player_id).toBe(p1)
@@ -347,7 +364,9 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
   expect(said).toHaveLength(1)
   const category3 = await categoryOf(round3)
   const saidIds = new Set(said)
-  const expected = alsoFit(category3, DATASET, saidIds, `${roomId}|${round3.game_no}|3`, 3).map((p) => p.id)
+  // In a chain round the screens only offer answers starting with the letter the failed turn needed.
+  const letter3 = chainLetter(category3, DATASET, saidIds, BY_ID.get(said[said.length - 1]) ?? null)
+  const expected = alsoFit(category3, DATASET, saidIds, `${roomId}|${round3.game_no}|3`, 3, letter3).map((p) => p.id)
   expect(hostFits).toEqual(expected)
   expect(hostFits.every((id) => BY_ID.has(id))).toBe(true)
   // The time's up panel never covers the player rail (desktop and phone), nor the turn box and search box below it. Read in one go, while
@@ -378,8 +397,7 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
   expect(lastOne.category_no).toBe(round4.category_no)
   await expect(pageOf(p2).getByTestId('party-prompt')).toContainText('Last one in!', { timeout: 10_000 })
   await expect(pageOf(p1).getByTestId('party-prompt')).toContainText(`${nameOf(p2)} needs`, { timeout: 10_000 })
-  const used4 = await usedIds(lastOne)
-  const winning = fittingEntries(await categoryOf(lastOne), DATASET).find((p) => TYPEABLE.has(p) && !used4.has(p.id))!
+  const winning = (await nextFits(lastOne)).fits[0]
   await say(pageOf(p2), winning)
   const over = await waitRoom(roomId, (r) => r.status === 'over', 'game over', 25_000)
   expect(over.winner_id).toBe(p2)

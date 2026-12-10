@@ -126,7 +126,7 @@ function useLeadInLocked(startsAt: number | null | undefined, round: number): bo
 
 /**
  * "3, 2, 1, Go!" over the category card before a round's first turn (the server's starts_at, in this browser's clock). It
- * covers the card's place (the category stays in the turn box's sentence below, so it can be read all along).
+ * covers the card's place. The category itself is kept secret until Go (the card and the turn box are veiled).
  * It draws nothing while a round-end moment is still playing (`hidden`) or before the count; Go! stays a moment after the
  * timer starts and never blocks input. Reduced motion: the same text, with no pop. Its own 50 ms clock, so only it redraws.
  */
@@ -198,7 +198,6 @@ function TurnEvents({ turn, deadlineAt, seconds, onTimeUp }: { turn: string; dea
 
 export function GameScreen({ view, onAnswer, onMiss, onLeave, onTimeUp, busy, error, headingRef }: GameScreenProps) {
   const [reduceMotion] = useState(prefersReducedMotion)
-  const turn = turnText(view)
   const turnKey = turnKeyOf(view)
 
   // The end of a round: the server's event, joined to an early burst when this screen's countdown got there first.
@@ -215,8 +214,10 @@ export function GameScreen({ view, onAnswer, onMiss, onLeave, onTimeUp, busy, er
     onTimeUp?.()
   }, [turnRound, turnPlayer, onTimeUp])
   const moment = moments.moment
+  // A solo answer opens the next category with no 3, 2, 1: its "Got it!" leaves at Go, and no count is drawn.
+  const soloQuick = view.solo === true && roundEnd?.kind === 'cleared' && roundEnd.round === view.round - 1
   // A round's end leaves by the time the next round's "3" is due, so the count is never hidden behind it.
-  const countAt = view.startsAt === null || view.startsAt === undefined ? null : view.startsAt - LEAD_COUNT_MS
+  const countAt = view.startsAt === null || view.startsAt === undefined ? null : view.startsAt - (soloQuick ? 0 : LEAD_COUNT_MS)
   const momentDone = useCallback((id: number) => dispatchMoment({ type: 'done', id }), [])
   // A new round's card slides in (after its moment, if one is playing); never on the screen's first draw, and not after a
   // time's up mid-lap, which keeps the same category. The card is keyed by round; once its slide has run it stays put.
@@ -230,13 +231,17 @@ export function GameScreen({ view, onAnswer, onMiss, onLeave, onTimeUp, busy, er
   const expired = useExpired(turnKey, view.deadlineAt)
   // Until Go the box is locked and the timer is a still icon; the timer and its ticks start at starts_at.
   const locked = useLeadInLocked(view.startsAt, view.round)
+  // Until Go the category is a secret for everyone (the round's first player would get a head start): the card and the
+  // turn box only say who goes first.
+  const turn = turnText(view, locked)
   const timerAt = locked ? null : view.deadlineAt
   // Leaving mid-game can't be undone, so a player still in asks first (one stray tap on a phone shouldn't end their game).
   const [askLeave, setAskLeave] = useState(false)
   const stillIn = rail.some((p) => p.isMe && !p.out)
 
   // A new answer at the top of the list chimes (not the ones already there when the screen opened).
-  const topAnswer = view.answers[0]?.id
+  // (A solo round's answer moves the room to the next round at once, so there it's the run's newest answer that counts.)
+  const topAnswer = (view.solo ? view.gameAnswers : view.answers)?.[0]?.id
   const seenTop = useRef(topAnswer)
   useEffect(() => {
     if (topAnswer !== undefined && topAnswer !== seenTop.current) playParty('chime')
@@ -297,9 +302,10 @@ export function GameScreen({ view, onAnswer, onMiss, onLeave, onTimeUp, busy, er
     })
   }
 
-  // The answer queue: this browser's own, for this round's category; out players and watchers have none.
+  // The answer queue: this browser's own, for this round's category; out players and watchers have none, and neither
+  // does a solo player (every turn is theirs).
   const me = view.players.find((p) => p.id === view.meId)
-  const canQueue = !!me && !me.out
+  const canQueue = !!me && !me.out && !view.solo
   const scope = queueScope(view)
   const [queueState, setQueue] = useState<AnswerQueue>(() => emptyQueue(scope))
   const queue = syncQueue(queueState, scope, canQueue)
@@ -320,7 +326,7 @@ export function GameScreen({ view, onAnswer, onMiss, onLeave, onTimeUp, busy, er
     if (!queue.ids.length) return
     const pick = pickFromQueue(queue.ids, (id) => {
       const p = POKEDEX_BY_ID.get(id)
-      return p ? checkLocally(view.category, p, view.answers, POKEDEX_BY_ID) : null
+      return p ? checkLocally(view.category, p, view.answers, POKEDEX_BY_ID, POKEDEX) : null
     })
     setQueue({ ...queue, ids: pick.rest })
     const note = droppedNote(pick.dropped)
@@ -346,7 +352,7 @@ export function GameScreen({ view, onAnswer, onMiss, onLeave, onTimeUp, busy, er
       return 'ok'
     }
     if (!live) return 'game-over'
-    const check = checkLocally(view.category, pokemon, view.answers, POKEDEX_BY_ID)
+    const check = checkLocally(view.category, pokemon, view.answers, POKEDEX_BY_ID, POKEDEX)
     if (!check.ok) {
       showWrong(check.reason, turnKey)
       // The room sees it too (display only; queued answers dropped at the turn's start are never sent, so never shown).
@@ -361,6 +367,9 @@ export function GameScreen({ view, onAnswer, onMiss, onLeave, onTimeUp, busy, er
   // While a round's end plays, the list keeps that round's answers (the last one included) until the new card slides in.
   const ended = moment?.end && moment.end.round < view.round ? moment.end : null
   const shownAnswers = ended ? ended.answers : view.answers
+  // A solo game lists the whole run instead (each round has one answer at most).
+  const soloAnswers = view.solo ? (view.gameAnswers ?? []) : null
+  const soloMine = view.players.some((p) => p.id === view.meId)
 
   // On a phone the keyboard takes the bottom of the screen: once it is up, keep the box in view, with the turn's words
   // (which name the category) above it when they fit. The visible area is the visual viewport: iOS Safari doesn't
@@ -400,10 +409,12 @@ export function GameScreen({ view, onAnswer, onMiss, onLeave, onTimeUp, busy, er
               round={view.round}
               left={view.left}
               turnTime={view.turnTime}
+              chainLetter={view.chainLetter ?? null}
+              veiled={locked}
               headingRef={headingRef}
             />
           </div>
-          <LeadInCount startsAt={view.startsAt} hidden={moment !== null} reduceMotion={reduceMotion} />
+          <LeadInCount startsAt={view.startsAt} hidden={moment !== null || soloQuick} reduceMotion={reduceMotion} />
           {moment?.kind === 'timeout' && (moment.end === null || moment.end.kind === 'timeout') && (
             <TimeUpPanel
               key={`moment-${moment.id}`}
@@ -454,6 +465,8 @@ export function GameScreen({ view, onAnswer, onMiss, onLeave, onTimeUp, busy, er
               pokedex={POKEDEX}
               // Suggestions are never filtered: not to the category, not even to what was said (that would give answers away).
               guessedIds={NO_IDS}
+              // Only the species' own name is searched: typing "Galarian" or "Mega" would list a form category's answers.
+              speciesOnly
               onGuess={onGuess}
               disabled={!live && !queueOpen}
               doneText={turn.mine ? (locked ? 'Get ready…' : expired ? 'Time’s up!' : sentName ? `Sending ${sentName}…` : 'Sending…') : turn.waiting}
@@ -484,7 +497,11 @@ export function GameScreen({ view, onAnswer, onMiss, onLeave, onTimeUp, busy, er
       </div>
 
       <div className="flex min-w-0 flex-col gap-4">
-        <AnswersList answers={shownAnswers} meId={view.meId} title={ended ? `Round ${ended.round}` : 'This round'} />
+        {soloAnswers ? (
+          <AnswersList answers={soloAnswers} meId={view.meId} title={`${soloMine ? 'Your answers' : 'Answers'}: ${soloAnswers.length}`} />
+        ) : (
+          <AnswersList answers={shownAnswers} meId={view.meId} title={ended ? `Round ${ended.round}` : 'This round'} />
+        )}
         <div className="flex flex-col gap-1.5 sm:gap-2">
           {error && (
             <p role="alert" className="tx-9 leading-4 text-ds-red-dark" data-testid="party-game-error">
@@ -504,7 +521,7 @@ export function GameScreen({ view, onAnswer, onMiss, onLeave, onTimeUp, busy, er
       {askLeave && (
         <Modal title="Leave the game?" onClose={() => setAskLeave(false)}>
           <div className="flex flex-col gap-4 tx-10 leading-5">
-            <p>You'll be out of this game and can't rejoin it. The others play on without you.</p>
+            <p>{view.solo ? "That ends your solo run here." : "You'll be out of this game and can't rejoin it. The others play on without you."}</p>
             <div className="grid grid-cols-2 gap-2">
               <button type="button" onClick={() => setAskLeave(false)} className="ds-button bevel-paper h-11 px-3 text-[10px]">
                 Stay

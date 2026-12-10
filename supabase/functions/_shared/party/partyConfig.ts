@@ -23,22 +23,24 @@ export interface TierConfig {
   /**
    * How likely the dealer is to try each kind of part, relative to 1 (a kind left out counts as 1, 0 never deals it).
    * Keys are part kinds: pair, pure, type, stage, gen, color, form, eggGroup, ability, size, weak, weak4, immune, resist, resist4, region,
-   * letter, name, rarity, move, evo, gender, group. A weight shifts how often a
+   * letter, name, rarity, move, evo, gender, group,
+   * chain. A weight shifts how often a
    * kind is tried, not how often it is dealt: draws that miss the pool limits are thrown away and redrawn.
    */
   kindWeights: Readonly<Record<string, number>>
   /**
-   * Smallest pool for a category that contains a two-type pair, when that is lower than minPool. Pairs are small
-   * (the biggest has about 30 entries), so without this Medium (minPool 20) could hardly ever deal one.
+   * Smallest pool for a category that contains a two-type pair or a form with a type ("Mega, Dragon type"), when that
+   * is lower than minPool. Both are small (the biggest pair has about 30 entries, Mega + Dragon 19), so without this
+   * Medium (minPool 20) could hardly ever deal one.
    */
   pairMinPool?: number
 }
 
 export const PARTY_TIERS: readonly TierConfig[] = [
-  { id: 'easy', name: 'Easy', fromRound: 1, columns: [1], minPool: 60, maxPool: Infinity, kindWeights: { ability: 0, weak: 0.7, immune: 0.6, resist: 0.5, name: 0.7, move: 0.5, gender: 0.5, evo: 0.7 } },
-  { id: 'medium', name: 'Medium', fromRound: 4, columns: [1, 2], minPool: 20, maxPool: 60, kindWeights: { pair: 24, ability: 0.15, weak4: 0.5, resist4: 0.5, letter: 0.6, name: 0.6, move: 0.5, gender: 0.5 }, pairMinPool: 10 },
-  { id: 'hard', name: 'Hard', fromRound: 7, columns: [2], minPool: 10, maxPool: 25, kindWeights: { pair: 13, weak4: 0.6, resist4: 0.6, name: 0.7, immune: 0.7, move: 0.5, gender: 0.5 } },
-  { id: 'expert', name: 'Expert', fromRound: 11, columns: [3], minPool: 6, maxPool: 15, kindWeights: { pair: 3, weak: 0.6, weak4: 0.5, resist: 0.6, resist4: 0.5, name: 0.6, move: 0.4, gender: 0.4 } },
+  { id: 'easy', name: 'Easy', fromRound: 1, columns: [1], minPool: 60, maxPool: Infinity, kindWeights: { ability: 0, weak: 0.7, immune: 0.6, resist: 0.5, name: 0.7, move: 0.5, gender: 0.5, evo: 0.7, chain: 1 } },
+  { id: 'medium', name: 'Medium', fromRound: 4, columns: [1, 2], minPool: 20, maxPool: 60, kindWeights: { pair: 32, chain: 0.8, ability: 0.15, weak4: 0.5, resist4: 0.5, letter: 0.6, name: 0.6, move: 0.5, gender: 0.5 }, pairMinPool: 10 },
+  { id: 'hard', name: 'Hard', fromRound: 7, columns: [2], minPool: 10, maxPool: 25, kindWeights: { pair: 15, chain: 1, weak4: 0.6, resist4: 0.6, name: 0.7, immune: 0.7, move: 0.5, gender: 0.5 } },
+  { id: 'expert', name: 'Expert', fromRound: 11, columns: [3], minPool: 6, maxPool: 15, kindWeights: { pair: 3, chain: 0.5, weak: 0.6, weak4: 0.5, resist: 0.6, resist4: 0.5, name: 0.6, move: 0.4, gender: 0.4 } },
 ]
 
 export const PARTY_CONFIG = {
@@ -48,8 +50,8 @@ export const PARTY_CONFIG = {
    */
   roomCodeAlphabet: 'BCDFGHJKMNPQRSTVWXYZ',
   roomCodeLength: 4,
-  /** Room size. */
-  minPlayers: 2,
+  /** Room size. One player alone is a solo game: they play until they run out of lives (no winner, a score instead). */
+  minPlayers: 1,
   maxPlayers: 8,
   /** Starting lives: default and the range the host can pick from. */
   livesDefault: 3,
@@ -105,6 +107,17 @@ export const PARTY_CONFIG = {
     splitEvo: [43, 44, 45, 52, 53, 60, 61, 62, 79, 80, 106, 107, 123, 133, 134, 135, 136, 182, 186, 194, 195, 196, 197, 199, 212, 215, 236, 237, 265, 266, 267, 268, 269, 280, 281, 282, 290, 291, 292, 361, 362, 366, 367, 368, 412, 413, 414, 461, 470, 471, 475, 478, 562, 563, 700, 789, 790, 791, 792, 840, 841, 842, 863, 867, 900, 903, 935, 936, 937, 980, 1011, 1019],
     multiMega: [6, 26, 150, 359, 445, 448],
   } as Readonly<Record<'starter' | 'fossil' | 'ultraBeast' | 'paradox' | 'eeveelution' | 'splitEvo' | 'multiMega', readonly number[]>>,
+  /**
+   * A chain category ("each answer starts with the last letter of the one before") only lets about one answer in this
+   * many through on a turn, so the dealer divides its pool by this before checking it against the tier's pool range.
+   */
+  chainPoolDivisor: 10,
+  /**
+   * How often a form part (Mega, G-Max, regional, Alolan / Galarian / Hisuian) that the dealer draws comes with a type,
+   * in tiers with room for two columns: "Galarian, Psychic type" asks for real knowledge, where "Galarian" alone is a
+   * list most players know by heart.
+   */
+  formTypeChance: 0.5,
   /** "10+ letter name". */
   longNameLetters: 10,
   /** Size parts: "over 100 kg", "over 2 m", "under 0.5 m". */
