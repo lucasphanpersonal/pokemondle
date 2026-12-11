@@ -496,7 +496,7 @@ describe('part catalog', () => {
 
 describe('tiers and config', () => {
   it('maps rounds to tiers', () => {
-    expect([1, 3, 4, 6, 7, 10, 11, 40].map((r) => tierForRound(r).id)).toEqual([
+    expect([1, 5, 6, 10, 11, 16, 17, 40].map((r) => tierForRound(r).id)).toEqual([
       'easy', 'easy', 'medium', 'medium', 'hard', 'hard', 'expert', 'expert',
     ])
   })
@@ -545,7 +545,7 @@ describe('deck mix (kind weights)', () => {
       expect(pair.easy ?? 0).toBe(0)
       expect(pair.medium).toBeGreaterThan(0.15)
       expect(pair.medium).toBeLessThan(0.35)
-      expect(pair.hard).toBeGreaterThan(0.2)
+      expect(pair.hard).toBeGreaterThan(0.15)
       expect(pair.hard).toBeLessThan(0.45)
     }
   }, 60_000)
@@ -575,11 +575,11 @@ describe('dealDeck', () => {
       expect(entry.pool).toBe(poolOf(entry.category, dex))
     })
     expect(deck.slice(0, 3).every((e) => e.category.length === 1)).toBe(true)
-    expect(categoryColumns(deck[10].category)).toBe(3) // round 11: Expert, three columns
+    expect(categoryColumns(deck[16].category)).toBe(3) // round 17: Expert, three columns
   })
   it('can start at a later tier', () => {
-    const deck = dealDeck('hard-start', 4, dex, { startTier: 'hard', size: 5 })
-    expect(deck.map((e) => e.tier)).toEqual(['hard', 'hard', 'hard', 'hard', 'expert'])
+    const deck = dealDeck('hard-start', 4, dex, { startTier: 'hard', size: 7 })
+    expect(deck.map((e) => e.tier)).toEqual(['hard', 'hard', 'hard', 'hard', 'hard', 'hard', 'expert'])
     expect(deck[0].round).toBe(1)
   })
   it('deals a full deck with no repeats from every start tier, within what party_start takes (1 to 200 entries)', () => {

@@ -52,7 +52,7 @@
  *   &moment=lap           the lap's last turn runs out: time's up, "Round over." and "Also fit", then a new category
  *   &moment=roundover     the lap ends with an answer after someone failed in it: the round over banner
  *   &moment=cleared       the round is cleared, same tier next
- *   &moment=tier          the round is cleared and the tier changes (round 3 -> 4: "Now: Medium")
+ *   &moment=tier          the round is cleared and the tier changes (round 5 -> 6: "Now: Medium")
  *   &early=1              with timeout/out: the local countdown reaches zero first (the burst starts before the event)
  *
  * The game over screen:
@@ -152,7 +152,7 @@ const withLap = (g: MockGame): MockGame => ({ ...g, lastTurnOfLap: isLastTurnOfL
 
 /** A pretend running game for `lobby`'s players. */
 function gameFor(lobby: LobbyView, q: URLSearchParams): MockGame {
-  const round = Number(q.get('round') ?? (q.get('moment') === 'tier' ? 3 : 1))
+  const round = Number(q.get('round') ?? (q.get('moment') === 'tier' ? 5 : 1))
   const tier = tierForRound(round)
   const category = CATEGORIES[q.get('parts') ?? '1'] ?? CATEGORIES['1']
   const players = lobby.players.map((p) => ({ ...p, lives: lobby.settings.lives, out: false }))
