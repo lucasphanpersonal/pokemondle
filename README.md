@@ -58,7 +58,7 @@ would be a list of a form category's answers; a form's full name still works onc
 Pon") and the answer queue. On phones that keeps the box high on the page, above the on-screen keyboard (the
 page also asks for `interactive-widget=resizes-content` and scrolls the box into view on focus). Below come the player
 rail in turn order (starter sprite, name, pixel hearts for lives with the count for screen readers; the player whose
-turn it is is pressed in and marked with the timer icon and "Turn", out players are greyed with ✕ OUT; on phones it
+turn it is is pressed in on a gold face (`.party-turn`) and marked with the timer icon and "Turn", so it never relies on colour alone; out players are greyed with ✕ OUT; on phones it
 scrolls sideways and keeps the active player in view, and when it overflows the edge with more players past it fades out
 (a scroll-driven mask in `party.css`); from 768 px it wraps so everyone shows), then this round's answers, newest on top
 (beside the card from 768 px), and Leave (a player still in the game is asked first, "Leave the game?", since leaving
