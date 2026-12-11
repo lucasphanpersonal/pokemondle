@@ -163,36 +163,54 @@ export function TimeUpPanel({ end, startedAt, eventAt, endsAt, meId, reduceMotio
         {showArt && <BurstArt art={frame.art} reduceMotion={reduceMotion} className={showFits ? 'md:row-span-2' : ''} />}
         <Typed text={text} letters={end ? frame.letters : reduceMotion || frame.popped ? text.length : 0} className="tx-11 leading-5 lg:leading-6" />
         {showFits && (
-          <div
-            aria-hidden="true"
-            className={`${showArt ? 'col-span-2 md:col-span-1 md:col-start-2' : ''} flex items-center gap-2 md:flex-col md:items-stretch md:gap-0.5 lg:gap-1 ${frame.alsoFit ? '' : 'invisible'}`}
-            data-testid="party-also-fit"
-          >
-            {/* The names as one line of text that wraps only between words (never mid-name, even at 320 px with Larger text),
-                then the sprites in the same order: shorter than a name under each sprite. */}
-            <p className="min-w-0 flex-1 tx-9 leading-4" data-testid="party-also-fit-names">
-              Also fit{names.length ? `: ${names.join(', ')}.` : ':'}
-            </p>
-            <ul className="flex shrink-0 gap-2">
-              {(fits.length ? fits : [0, 0, 0]).map((id, i) => {
-                const p = POKEDEX_BY_ID.get(id)
-                return (
-                  <li key={`${id}-${i}`} data-pokemon-id={id}>
-                    <SpriteImg
-                      sources={iconSources(p ?? { id, dexNumber: id })}
-                      crop={24}
-                      alt=""
-                      width={40}
-                      height={40}
-                      className="h-8 w-8 lg:h-10 lg:w-10"
-                    />
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
+          <AlsoFit
+            fits={fits}
+            shown={frame.alsoFit}
+            className={`${showArt ? 'col-span-2 md:col-span-1 md:col-start-2' : ''} flex items-center gap-2 md:flex-col md:items-stretch md:gap-0.5 lg:gap-1`}
+          />
         )}
       </div>
+    </div>
+  )
+}
+
+/**
+ * "Also fit: Vulpix, Magmar, Torkoal." and their sprites in the same order: a few answers that fit the round's category
+ * and nobody said. The names are one line of text that wraps only between words (never mid-name, even at 320 px with
+ * Larger text). Kept in the layout while hidden, so the box is its final size from the start. Placeholder sprites keep
+ * the room while the round's category hasn't arrived.
+ */
+function AlsoFit({
+  fits,
+  shown,
+  className,
+  textClassName = 'min-w-0 flex-1',
+  spritesClassName = 'flex',
+  spriteClassName = 'h-8 w-8 lg:h-10 lg:w-10',
+}: {
+  fits: number[]
+  shown: boolean
+  className: string
+  textClassName?: string
+  spritesClassName?: string
+  spriteClassName?: string
+}) {
+  const names = fits.map((id) => POKEDEX_BY_ID.get(id)?.name ?? `#${id}`)
+  return (
+    <div aria-hidden="true" className={`${className} ${shown ? '' : 'invisible'}`} data-testid="party-also-fit">
+      <p className={`${textClassName} tx-9 leading-4`} data-testid="party-also-fit-names">
+        Also fit{names.length ? `: ${names.join(', ')}.` : ':'}
+      </p>
+      <ul className={`${spritesClassName} shrink-0 gap-2`}>
+        {(fits.length ? fits : [0, 0, 0]).map((id, i) => {
+          const p = POKEDEX_BY_ID.get(id)
+          return (
+            <li key={`${id}-${i}`} data-pokemon-id={id}>
+              <SpriteImg sources={iconSources(p ?? { id, dexNumber: id })} crop={24} alt="" width={40} height={40} className={spriteClassName} />
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }
@@ -228,7 +246,8 @@ interface ClearedPanelProps {
  * - A solo answer: "Got it!" between the stars, for SOLO_CLEARED_MS; the fanfare only when the tier changes.
  * Both show the answer that ended the round under the headline, with its sprite ("Brock: Charizard", "You: …" on the
  * answerer's screen), at once rather than typed: the room has already moved on to the next category. The same when the
- * pool ran out.
+ * pool ran out. Then "Also fit" across the box: a few answers that fit and nobody said, as on a time's up that ends the
+ * round (none when the pool ran out).
  */
 export function ClearedPanel({ end, startedAt, endsAt, meId, reduceMotion, onDone, className = '' }: ClearedPanelProps) {
   const cleared = end.kind === 'cleared'
@@ -247,13 +266,17 @@ export function ClearedPanel({ end, startedAt, endsAt, meId, reduceMotion, onDon
     if (finished) onDone?.()
   }, [finished, onDone])
 
+  // A few answers nobody said, at the end of every round (a solo answer too): the next round is a new category.
+  const fits = useMemo(() => alsoFitIds(end, POKEDEX, POKEDEX_BY_ID), [end])
+  const fitNames = fits.map((id) => POKEDEX_BY_ID.get(id)?.name ?? `#${id}`)
+
   const last = end.last
   const lastPokemon = last ? POKEDEX_BY_ID.get(last.pokemonId) : undefined
   const lastText = last ? lastAnswerText(last, meId, POKEDEX_BY_ID) : null
   return (
     <div
       role="status"
-      className={`ds-box flex items-center justify-center gap-3 px-3 py-3 sm:px-4 ${className}`}
+      className={`ds-box flex flex-col justify-center gap-0.5 px-3 py-2 sm:px-4 ${className}`}
       data-testid="party-moment"
       data-kind={end.kind}
     >
@@ -261,11 +284,18 @@ export function ClearedPanel({ end, startedAt, endsAt, meId, reduceMotion, onDon
         {title}
         {lastText ? ` ${lastText}.` : ''}
         {detail ? ` ${detail}` : ''}
+        {fitNames.length ? ` Also fit: ${fitNames.join(', ')}.` : ''}
       </p>
-      {cleared && <Star />}
-      <div className="flex min-w-0 flex-col items-center gap-1 text-center">
-        <Typed text={title} letters={frame.letters} className="tx-12 leading-6" />
-        {/* The answer that ended the round, shown at once: the room has already moved on to the next category. */}
+      {/* The headline between the stars, then the lines under it across the whole box (room for the answer and the tier
+          change side by side on a phone). */}
+      <div className="flex items-center justify-center gap-3">
+        {cleared && <Star />}
+        <Typed text={title} letters={frame.letters} className="min-w-0 text-center tx-12 leading-6" />
+        {cleared && <Star />}
+      </div>
+      {/* The answer that ended the round, shown at once (the room has already moved on), and beside it, when there's
+          room, the tier change or "New category!": one line keeps the box as tall as the card it covers. */}
+      <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5">
         {last && lastText && (
           <p aria-hidden="true" className="flex min-w-0 items-center justify-center gap-2 tx-10 leading-5" data-testid="party-last-answer" data-pokemon-id={last.pokemonId}>
             <SpriteImg
@@ -285,7 +315,17 @@ export function ClearedPanel({ end, startedAt, endsAt, meId, reduceMotion, onDon
           </p>
         )}
       </div>
-      {cleared && <Star />}
+      {/* Centred; the sprites only from 1024 px, where the line has room for them. */}
+      {fits.length > 0 && (
+        <AlsoFit
+          fits={fits}
+          shown={frame.detail}
+          className="flex items-center justify-center gap-2 text-center"
+          textClassName="min-w-0"
+          spritesClassName="hidden lg:flex"
+          spriteClassName="h-8 w-8"
+        />
+      )}
     </div>
   )
 }

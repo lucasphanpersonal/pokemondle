@@ -225,7 +225,8 @@ ran out, but `fails` turns ran out in it), `{"kind":"timeout","round","turn_no",
 last turn), `{"kind":"gone","round","player_id","reason"}`, `{"kind":"win","round","player_id","pokemon_id","deck_no","cleared"}` (the last
 player standing answered and won; `cleared`: nobody failed in that lap, so its category counts as cleared; migration
 20261203000000). When the event ended the game it also has `"over":true,"winner_id"` (a `win` always does; a timeout ends the game
-only when nobody is left, with `winner_id` null and `round_over` true). "Also fit" when a timeout ends the round: the category is the `party_categories` row
+only when nobody is left, with `winner_id` null and `round_over` true). "Also fit" (shown at the end of every round; a `cleared` or
+`round_over` event has no `said`, so the client uses the round's `party_answers` rows it has) when a timeout ends the round: the category is the `party_categories` row
 with that `deck_no`, the used answers are the `said` pokemon ids (that round's `party_answers`, oldest first; added by migration
 `20261128140000_party_timeout_said.sql` so every screen excludes the same answers whatever reached it). Events written before
 migration 20261201120000 have no `turn_no` / `round_over`; every timeout ended the round then.

@@ -124,13 +124,18 @@ smoke cloud, which stays once the burst is spent) with a pop, and
 on in the same category (no "Also fit": those answers are still in play). On the lap's last turn the text adds "Round
 over." and "Also fit:" shows three answers that fit and nobody said, picked by `alsoFit` with a seed every screen
 shares (room id, game and round) and the round's answers as the server lists them in the event, so everyone sees the
-same three (the names as one line that wraps between words, then the sprites). The countdown reaching zero on screen starts the
+same three (the same "Also fit" shows on every round cleared and round over too, below) (the names as one line that wraps between words, then the sprites). The countdown reaching zero on screen starts the
 burst straight away (keeping room for "Also fit" only when it is the lap's last turn, `GameView.lastTurnOfLap`); the
 server's event then fills in the words (if it doesn't come within 1.5 s, the burst goes away).
 **Round cleared** (5.5 s): a fanfare, "Round cleared!" between two stars and the new tier when it changed ("Now:
 Hard"). **Round over** (5.5 s, when the lap ended with an answer but somebody failed in it): "Round over!" and
 "New category!" (or the new tier), no stars and no fanfare. Both name the answer that ended the round with its sprite
-("Brock: Charizard", "You: …" on the answerer's screen; also when the pool ran out), and while they play the answers
+("Brock: Charizard", "You: …" on the answerer's screen; also when the pool ran out), with the tier change beside it
+when the line has room, then the same "Also fit" as a time's up that ends the round: three answers that fit and nobody
+said, with the same shared seed, so every round shows some, even one everybody got (as does a solo "Got it!"; none when
+the pool ran out). The said list is the round's `party_answers` rows this browser has (these events carry no `said`; a late
+last answer re-reads the end). The names are one centred line under the headline, with the sprites only from 1024 px, so the
+banner stays as tall as the card it covers. While they play the answers
 list keeps the finished round's answers (headed "Round N") instead of jumping to the new round's empty list. The last
 answer comes from the round's `party_answers` rows this browser has (the event names who answered); if the row arrives
 just after the event, the playing banner fills it in. After a round's end the new category card slides in. The panel
@@ -154,7 +159,7 @@ everyone a white Leave; guests see "Waiting for the host…". No share button or
 seated player is a solo run (`party__solo` on the server, `isSoloGame` in `usePartyController.ts`; a group game that drops
 to one player is not solo, so the last one standing must still answer to win there). Every turn is the player's and every
 good answer completes the lap, so each answer is a new round and the tiers rise as usual. The gap between answers is short:
-the server starts the next turn 2 s after the answer (`party__solo_lead`) with no 3, 2, 1, and the screen shows "Got it!"
+the server starts the next turn 2 s after the answer (`party__solo_lead`) with no 3, 2, 1, and the screen shows "Got it!" (and "Also fit")
 with the answer for exactly that long (`SOLO_CLEARED_MS`, checked by `roundPause.test.ts`); the fanfare plays only when the
 tier changes (the answer's chime always does). The turn box says "Name … !", the answers list shows the whole run
 ("Your answers: N"), and there is no answer queue. Running out of time costs a life with the usual time's up and 3, 2, 1;

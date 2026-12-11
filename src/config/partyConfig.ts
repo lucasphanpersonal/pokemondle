@@ -125,7 +125,7 @@ export const PARTY_CONFIG = {
   tinyUnderM: 0.5,
   /** Random tries per category before the dealer relaxes its limits (then fails loudly if even that finds nothing). */
   dealAttempts: 3000,
-  /** How many answers "Also fit" lists after a failure. */
+  /** How many answers "Also fit" lists at the end of a round. */
   alsoFitCount: 3,
 }
 

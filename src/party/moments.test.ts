@@ -100,6 +100,9 @@ describe('toRoundEnd', () => {
       exhausted: false,
       last: BROCK_37,
       answers: [BROCK_37, ASH_4],
+      category: FIRE,
+      saidIds: [4, 37],
+      seed: 'room-1|2|3',
       fails: 2,
       fromTier: 'easy',
       toTier: 'medium',
@@ -131,6 +134,9 @@ describe('toRoundEnd', () => {
       exhausted: false,
       last: BROCK_37,
       answers: [BROCK_37, ASH_4],
+      category: FIRE,
+      saidIds: [4, 37],
+      seed: 'room-1|2|3',
       fromTier: 'easy',
       toTier: 'medium',
     })
@@ -184,6 +190,22 @@ describe('alsoFit with a shared seed', () => {
 
   it('is empty mid-lap: the round goes on in that category, so its answers are still in play', () => {
     expect(alsoFitIds({ ...end, roundOver: false }, POKEDEX, POKEDEX_BY_ID)).toEqual([])
+  })
+
+  it('shows at the end of every round, cleared and over too, never one that was said', () => {
+    for (const event of [
+      { kind: 'cleared', round: 3, player_id: 'b', deck_no: 3 },
+      { kind: 'round_over', round: 3, player_id: 'b', deck_no: 3, fails: 1 },
+      { kind: 'cleared', round: 3, player_id: 'b', deck_no: 3, solo: true },
+    ] as RoomEvent[]) {
+      const lap = toRoundEnd(event, src)!
+      const ids = alsoFitIds(lap as TimeoutEnd, POKEDEX, POKEDEX_BY_ID)
+      expect(ids).toHaveLength(3)
+      // Same seed and said list as the time's up of that round: every screen shows the same three.
+      expect(ids).toEqual(alsoFitIds({ ...end, saidIds: [4, 37] }, POKEDEX, POKEDEX_BY_ID))
+      const said = new Set([4, 37].map((id) => POKEDEX_BY_ID.get(id)!.dexNumber))
+      for (const id of ids) expect(said.has(POKEDEX_BY_ID.get(id)!.dexNumber)).toBe(false)
+    }
   })
 })
 
@@ -246,7 +268,7 @@ describe('momentReducer', () => {
     seed: 's',
     answers: [],
   })
-  const cleared = (round: number): RoundEnd => ({ kind: 'cleared', key: `1|${round}`, round, exhausted: false, last: null, answers: [], fromTier: 'easy', toTier: 'easy' })
+  const cleared = (round: number): RoundEnd => ({ kind: 'cleared', key: `1|${round}`, round, exhausted: false, last: null, answers: [], category: null, saidIds: [], seed: 's', fromTier: 'easy', toTier: 'easy' })
 
   it('does not replay the round end that was there when the screen opened', () => {
     const s = initialMoments(timeout(2))
@@ -283,7 +305,7 @@ describe('momentReducer', () => {
   })
 
   it('fills in the playing moment when the same end comes again with the last answer, without starting over', () => {
-    const bare: RoundEnd = { kind: 'cleared', key: '1|2', round: 2, exhausted: false, last: null, answers: [], fromTier: 'easy', toTier: 'easy' }
+    const bare: RoundEnd = { kind: 'cleared', key: '1|2', round: 2, exhausted: false, last: null, answers: [], category: null, saidIds: [], seed: 's', fromTier: 'easy', toTier: 'easy' }
     let s = momentReducer(initialMoments(null), { type: 'event', end: bare, round: 3, now: 100 })
     const id = s.moment!.id
     const full: RoundEnd = { ...bare, last: ASH_4, answers: [ASH_4] }
@@ -308,7 +330,7 @@ describe('momentReducer', () => {
     s = momentReducer(s, { type: 'event', end: timeout(2, 1, 11, 'c'), round: 2, now: 5000 })
     expect(s.moment).toMatchObject({ kind: 'timeout', startedAt: 5000 })
     expect(s.moment!.id).not.toBe(first)
-    const over: RoundEnd = { kind: 'round_over', key: '1|2', round: 2, exhausted: false, last: null, answers: [], fails: 2, fromTier: 'easy', toTier: 'easy' }
+    const over: RoundEnd = { kind: 'round_over', key: '1|2', round: 2, exhausted: false, last: null, answers: [], category: null, saidIds: [], seed: 's', fails: 2, fromTier: 'easy', toTier: 'easy' }
     s = momentReducer(s, { type: 'event', end: over, round: 3, now: 9000 })
     expect(s.moment).toMatchObject({ kind: 'round_over', startedAt: 9000 })
     expect(momentEndsAt(s.moment!)).toBe(9000 + CLEARED_MS)
