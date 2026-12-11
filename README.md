@@ -124,7 +124,7 @@ smoke cloud, which stays once the burst is spent) with a pop, and
 on in the same category (no "Also fit": those answers are still in play). On the lap's last turn the text adds "Round
 over." and "Also fit:" shows three answers that fit and nobody said, picked by `alsoFit` with a seed every screen
 shares (room id, game and round) and the round's answers as the server lists them in the event, so everyone sees the
-same three (the same "Also fit" shows on every round cleared and round over too, below) (the names as one line that wraps between words, then the sprites). The countdown reaching zero on screen starts the
+same three; round cleared and round over show it too, below (the names as one line that wraps between words, then the sprites). The countdown reaching zero on screen starts the
 burst straight away (keeping room for "Also fit" only when it is the lap's last turn, `GameView.lastTurnOfLap`); the
 server's event then fills in the words (if it doesn't come within 1.5 s, the burst goes away).
 **Round cleared** (5.5 s): a fanfare, "Round cleared!" between two stars and the new tier when it changed ("Now:
