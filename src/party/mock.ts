@@ -57,7 +57,8 @@
  *
  * The game over screen:
  *   ?mock=over            open it straight away (with &players=2..8, &as=guest, &winner=me, &hardest=none, &end=gone,
- *                         &end=none: the last one standing ran out on their last life, so nobody won)
+ *                         &end=none: the last one standing ran out on their last life, nobody answered, so nobody won;
+ *                         &end=answers: same, but the winner gave the most answers, "Most answers: N")
  *
  * Solo (&players=1, or Host a room then Start alone): every answer is a new round, "Got it!" for SOLO_CLEARED_MS and the
  * next category with no 3, 2, 1; the game ends when the lives run out. ?mock=over&players=1 is a solo game over
@@ -379,10 +380,11 @@ function overFrom(
   finalTimeout: TimeoutEnd | null,
   gone: string[] = [],
   winningAnswer: GameOverView['winningAnswer'] = null,
+  byAnswersId: string | null = null,
 ): GameOverView {
   const living = game.players.filter((p) => !p.out && !gone.includes(p.id))
   const solo = game.players.length === 1
-  const winner = living.length === 1 && !solo ? living[0] : null
+  const winner = byAnswersId ? (game.players.find((p) => p.id === byAnswersId) ?? null) : living.length === 1 && !solo ? living[0] : null
   const rows: ResultPlayer[] = game.players
     .map((p) => ({
       id: p.id,
@@ -406,6 +408,7 @@ function overFrom(
     ...(solo ? { solo: true } : {}),
     gameKey: `mock|${game.code}|${stats.cleared.length}|${Object.values(stats.answers).join(',')}`,
     winner: winner ? { id: winner.id, nickname: winner.nickname, icon: winner.icon } : null,
+    ...(byAnswersId && winner ? { byAnswers: true } : {}),
     players: rows,
     hardest: hardest ? { category: hardest.category, tier: hardest.tier } : null,
     rounds: game.round,
@@ -416,7 +419,7 @@ function overFrom(
 
 /**
  * ?mock=over: a finished game for `lobby`'s players. The winner (the first other player, or you with &winner=me) was
- * the last one standing and won with an answer; with &end=none they ran out on their last life too and nobody won.
+ * the last one standing and won with an answer; with &end=none they ran out on their last life too and nobody won (&end=answers: they won on most answers).
  */
 function overFor(lobby: LobbyView, q: URLSearchParams): GameOverView {
   const base = gameFor(lobby, new URLSearchParams({ round: '14' }))
@@ -434,7 +437,8 @@ function overFor(lobby: LobbyView, q: URLSearchParams): GameOverView {
   const meAt = base.players.findIndex((p) => p.id === lobby.meId)
   const winnerAt = q.get('winner') === 'me' ? meAt : base.players.findIndex((p) => p.id !== lobby.meId)
   // In a bigger room one player left during the game (still listed, as "Left"); &end=gone shows that in any room.
-  const endNone = q.get('end') === 'none'
+  const endAnswers = q.get('end') === 'answers'
+  const endNone = q.get('end') === 'none' || endAnswers
   const goneAt = q.get('end') === 'gone' || base.players.length > 3 ? base.players.findIndex((_, i) => i !== winnerAt && i !== meAt) : -1
   const players = base.players.map((p, i) =>
     i === winnerAt ? { ...p, lives: endNone ? 0 : Math.min(2, p.lives), out: endNone } : i === goneAt ? { ...p, lives: 1 } : { ...p, lives: 0, out: true },
@@ -455,6 +459,11 @@ function overFor(lobby: LobbyView, q: URLSearchParams): GameOverView {
   if (endNone) {
     const last = players[winnerAt]
     const final = timeOut({ ...game, players: players.map((p, i) => (i === winnerAt ? { ...p, lives: 1, out: false } : p)), turnPlayerId: last.id }).end
+    if (endAnswers) {
+      // Most answers wins: give the winner one more than anyone else.
+      stats.answers[last.id] = Math.max(0, ...Object.values(stats.answers)) + 1
+      return overFrom(game, lobby, stats, final, gone, null, last.id)
+    }
     return overFrom(game, lobby, stats, final, gone)
   }
   const pick = unusedEntries(game.category, POKEDEX, new Set())[0]

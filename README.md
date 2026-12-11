@@ -148,7 +148,7 @@ everyone a white Leave; guests see "Waiting for the host…". No share button or
 `/party/?mock=game&freeze=1&moment=timeout#KPZW` (a time's up mid-lap; also `moment=out|lap|roundover|cleared|tier`,
 `&early=1`), a whole game with
 `&seconds=7&think=1500`, and `/party/?mock=over&players=8#KPZW` (also `&as=guest`, `&winner=me`, `&hardest=none`,
-`&end=gone`, `&end=none` for a game nobody won).
+`&end=gone`, `&end=none` for a game nobody won, `&end=answers` for a win on most answers).
 
 **Solo** (migration 20261210180000): a host alone in the lobby can press Start. A game that started with exactly one
 seated player is a solo run (`party__solo` on the server, `isSoloGame` in `usePartyController.ts`; a group game that drops

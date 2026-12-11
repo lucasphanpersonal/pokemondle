@@ -31,6 +31,7 @@ import {
   winningAnswerText,
   type MomentState,
   type RoundEndSource,
+  mostAnswersText,
 } from './moments.ts'
 import type { RoomEvent } from './state.ts'
 import type { RoundEnd, TimeoutEnd } from './types.ts'
@@ -450,5 +451,12 @@ describe('game over', () => {
     expect(rows[0]).toMatchObject({ isWinner: true, answers: 3, livesLost: 1, lives: 2 })
     expect(rows[1]).toMatchObject({ isMe: true, out: true, livesLost: 3, answers: 9 })
     expect(rows[3]).toMatchObject({ gone: true, livesLost: 2 })
+  })
+})
+
+describe('mostAnswersText', () => {
+  it('names the winner\'s answer count, or nothing without a winner row', () => {
+    expect(mostAnswersText({ answers: 4 })).toBe('Most answers: 4')
+    expect(mostAnswersText(undefined)).toBeNull()
   })
 })
