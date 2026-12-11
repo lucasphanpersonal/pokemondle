@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { breakable, commaPieces, keepNamesWhole, lineChars, longestPiece, longestWord } from './tileText'
+import { breakable, commaPieces, keepNamesWhole, lineChars, longestPiece, longestWord, noOrphan } from './tileText'
 
 describe('tile text helpers', () => {
   it('finds the longest word across parts, ignoring soft hyphens', () => {
@@ -77,5 +77,13 @@ describe('keepNamesWhole', () => {
   it('joins the words of each name and keeps the breaks after commas', () => {
     expect(keepNamesWhole('Gluttony, Hustle, Thick Fat')).toBe('Gluttony, Hustle, Thick Fat')
     expect(keepNamesWhole('Water 1, Field')).toBe('Water 1, Field')
+  })
+})
+
+describe('noOrphan', () => {
+  it('joins the last two words with a no-break space', () => {
+    expect(noOrphan('Its base stat total is 485!')).toBe('Its base stat total is 485!')
+    expect(noOrphan('Unlocks after 6 guesses. 1 more guess to go.')).toBe('Unlocks after 6 guesses. 1 more guess to go.')
+    expect(noOrphan('Static')).toBe('Static')
   })
 })
