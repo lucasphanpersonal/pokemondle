@@ -161,6 +161,7 @@ export function toGameOverView(code: string, state: PartyState, meId: string): G
     ...(solo ? { solo: true } : {}),
     gameKey: `${room.id}|${room.game_no}`,
     winner: winner ? { id: winner.id, nickname: winner.nickname, icon: winner.icon } : null,
+    ...(winner && !solo && room.last_event?.kind !== 'win' ? { byAnswers: true } : {}),
     players: resultPlayers(rows.players, room.lives, room.winner_id, meId),
     hardest: hardest ? { category: hardest.parts, tier: hardest.tier } : null,
     rounds: room.round,

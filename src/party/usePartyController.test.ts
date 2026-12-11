@@ -160,6 +160,7 @@ describe('toGameOverView', () => {
   it('builds the results: winner, table, hardest cleared category of this game, the final time up', () => {
     const view = toGameOverView('KPZW', stateOf(over, players, deck, []), 'a')!
     expect(view.winner).toEqual({ id: 'b', nickname: 'B', icon: 1 })
+    expect(view.byAnswers).toBe(true)
     expect(view.players.map((p) => [p.id, p.answers, p.livesLost])).toEqual([
       ['b', 7, 1],
       ['a', 6, 3],
@@ -182,6 +183,7 @@ describe('toGameOverView', () => {
     const won = { ...over, last_event: { kind: 'win' as const, round: 9, player_id: 'b', pokemon_id: 6, deck_no: 7, cleared: true, over: true, winner_id: 'b' } }
     const view = toGameOverView('KPZW', stateOf(won, players, deck, []), 'a')!
     expect(view.winningAnswer).toEqual({ category: deck[1].parts, pokemonId: 6, playerId: 'b', nickname: 'B' })
+    expect(view.byAnswers).toBeUndefined()
     expect(view.finalTimeout).toBeNull()
   })
 })
@@ -207,6 +209,7 @@ describe('solo games', () => {
   it('the game over view says solo, with no winner and a key for the best run', () => {
     const view = toGameOverView('KPZW', stateOf(solo, [me], [], []), 'a')!
     expect(view).toMatchObject({ solo: true, winner: null, rounds: 6, gameKey: 'r|1' })
+    expect(view.byAnswers).toBeUndefined()
     expect(view.players.map((p) => [p.id, p.answers])).toEqual([['a', 5]])
     expect(view.finalTimeout).toMatchObject({ kind: 'timeout', out: true, gameOver: true })
   })

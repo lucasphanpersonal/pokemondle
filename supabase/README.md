@@ -193,7 +193,7 @@ transaction that locks the room row (`select ... for update`).
 | Table | Holds | anon / browsers |
 | --- | --- | --- |
 | `party_rooms` | `id`, `host_id`, `status` (`lobby`, `playing`, `over`), settings `lives` (1-5), `start_tier` and `turn_time` (seconds per turn: 10, 15, 20 or 30, default 20; Play again keeps it), `game_no` (1 for the first game), `round` (1-based, 0 in the lobby), `category_no` (the `party_categories.deck_no` this round plays), `turn_player_id`, `turn_no` (+1 on every turn), `turn_seconds`, `turn_started_at`, `deadline`, `round_turns` (uuid[]: players who have had their turn this round), `round_fails` (turns that ran out this round), `round_starter` (who started this round: the next round starts with the next living seat after them), `game_first_starter` (who started round 1 of the last game), `starts_at` (when the turn's lead-in ends and its timer starts: `deadline = starts_at + turn_seconds`), `winner_id`, `last_event`, `last_activity` | select + Realtime |
-| `party_players` | `id`, `room_id`, `nickname`, `icon` (a starter's dex number), `joined_at`, `seat` (0-7 turn order; null = watching or lobby), `lives`, `is_out`, `answers_given`, `gone_at` / `gone_reason` (`left`, `removed`, `dropped`) | select + Realtime (no token, no last_seen) |
+| `party_players` | `id`, `room_id`, `nickname`, `icon` (a starter's dex number), `joined_at`, `seat` (0-7 turn order; null = watching or lobby), `lives`, `is_out`, `answers_given`, `out_at` (when they lost their last life; the tie-break for the most-answers win), `gone_at` / `gone_reason` (`left`, `removed`, `dropped`) | select + Realtime (no token, no last_seen) |
 | `party_categories` | the dealt deck: `room_id`, `game_no`, `deck_no` (1 = round 1), `parts` (the engine's `Category` JSON), `tier`, `pool`, `seconds` (always the room's `turn_time` at Start, set by a before-insert trigger), `result` (`cleared` / `failed` once its round ends) | select only (not in Realtime since migration 20261128160000) |
 | `party_answers` | `room_id`, `game_no`, `round`, `player_id`, `pokemon_id`, `species`, `created_at`; unique `(room_id, game_no, round, pokemon_id)`: a form is its own answer, `species` (the dex number) is kept for reference only | select + Realtime |
 | `party_misses` | wrong guesses shown live to the room (migration 20261201200000): `room_id`, `game_no`, `round`, `turn_no`, `player_id`, `pokemon_id`, `species`, `why` (`part` / `used`), `reason` (the engine's sentence, at most 120 characters), `created_at`. Display only; at most 3 per player per turn; kept until the room is cleaned up | select + Realtime (clients use inserts only) |
@@ -225,7 +225,7 @@ ran out, but `fails` turns ran out in it), `{"kind":"timeout","round","turn_no",
 last turn), `{"kind":"gone","round","player_id","reason"}`, `{"kind":"win","round","player_id","pokemon_id","deck_no","cleared"}` (the last
 player standing answered and won; `cleared`: nobody failed in that lap, so its category counts as cleared; migration
 20261203000000). When the event ended the game it also has `"over":true,"winner_id"` (a `win` always does; a timeout ends the game
-only when nobody is left, with `winner_id` null and `round_over` true). "Also fit" (shown at the end of every round; a `cleared` or
+only when nobody is left, with `round_over` true and `winner_id` the player with the most answers, or null if nobody answered or it is a solo game). "Also fit" (shown at the end of every round; a `cleared` or
 `round_over` event has no `said`, so the client uses the round's `party_answers` rows it has) when a timeout ends the round: the category is the `party_categories` row
 with that `deck_no`, the used answers are the `said` pokemon ids (that round's `party_answers`, oldest first; added by migration
 `20261128140000_party_timeout_said.sql` so every screen excludes the same answers whatever reached it). Events written before
@@ -307,7 +307,8 @@ cleared or over, so the tier keeps rising lap by lap.
   (and `p_turn_no` matches, if given), so it acts once per turn however many clients call it (the next turn has a new deadline and
   `turn_no`). The turn player loses a life (out at 0), the turn counts as theirs (`round_turns`, `round_fails` + 1) and the deck entry
   is marked `failed`. With nobody left in the turn order (the last one standing ran out on their last life) the game is `over`
-  with no winner (`winner_id` null). With one player left the game goes on: they must still answer to win (above). Otherwise, if everyone in the turn order has had their turn, the round is over and the next round (the next deck entry)
+  and `party__finish` gives the win to the seated player still in the room with the most `answers_given` (a tie: the latest `out_at`,
+  then the lower seat; nobody answered, or a solo game: `winner_id` null; migration 20261211060000). With one player left the game goes on: they must still answer to win (above). Otherwise, if everyone in the turn order has had their turn, the round is over and the next round (the next deck entry)
   starts the same way (next living seat after `round_starter`, not the failed player); if not, the round goes on: the next player in the turn order gets a
   fresh turn in the **same category**. A player who went out or left mid-lap is no longer in the turn order, so they are skipped.
 - **Gone:** leaving, being removed, or no heartbeat for 60 s (cron) takes a player out of the turn order for the rest of the game; they

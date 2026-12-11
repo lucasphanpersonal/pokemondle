@@ -3,7 +3,7 @@ import { ResultMark } from '../../components/ResultMark.tsx'
 import { SpriteImg } from '../../components/SpriteImg.tsx'
 import { iconSources, POKEDEX_BY_ID } from '../../lib/pokedex.ts'
 import { tierName } from '../game.ts'
-import { soloScoreText, winnerText, winningAnswerText } from '../moments.ts'
+import { mostAnswersText, soloScoreText, winnerText, winningAnswerText } from '../moments.ts'
 import { soloRun } from '../soloBest.ts'
 import type { GameOverView, ResultPlayer } from '../types.ts'
 import { CategoryChips } from './CategoryCard.tsx'
@@ -12,7 +12,7 @@ import { TimeUpPanel } from './RoundMoments.tsx'
 
 /**
  * The game over screen: the winner's sprite and name (and the answer that won it: the last player standing must still
- * answer to win), the time's up that ended the game (once more, if it ended that
+ * answer to win; or, when nobody was left standing, the player with the most answers, with a "Most answers: N" line), the time's up that ended the game (once more, if it ended that
  * way: just its text and "Also fit", no Voltorb or burst art, which would sit there frozen), a table of answers given
  * and lives lost per player, the hardest category anyone cleared, then red Play again (host only; the room goes back
  * to the lobby, where Start deals a new game) and white Leave. Guests see "Waiting for the host…" instead of Play again.
@@ -77,6 +77,9 @@ export function GameOverScreen({ view, busy, error, onPlayAgain, onLeave, headin
             />
           )}
           <p className="tx-12 leading-6 [overflow-wrap:anywhere]">{winnerText(winner, view.meId)}</p>
+          {view.byAnswers && mostAnswersText(view.players.find((p) => p.isWinner)) && (
+            <p className="[overflow-wrap:anywhere]">{mostAnswersText(view.players.find((p) => p.isWinner))}</p>
+          )}
           <p className="text-ds-frame">
             {view.rounds} {view.rounds === 1 ? 'round' : 'rounds'} played
           </p>

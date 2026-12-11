@@ -144,8 +144,8 @@ move and the next player can answer at once: a moment never blocks input. Reduce
 skips the swell, burst, typing and slide and shows the text states as they are (a mid-game time's up shows the burst's last frame, still). The **game over** screen
 (`screens/GameOverScreen.tsx`, `GameOverView` in `types.ts`) shows the winner's sprite and name with the answer that won
 it ("Misty won with Charizard!" and that category's chips: the last player standing must still answer to win, and while
-they play the turn box says "Last one in! Name … to win!" / "Misty needs … to win."), or, when nobody won (the last one
-standing ran out on their last life), the time's up that ended the game once more (its text and "Also fit" only: no Voltorb, burst or pop, since a frozen last frame would stay
+they play the turn box says "Last one in! Name … to win!" / "Misty needs … to win."), or, when the last one
+standing ran out on their last life, the winner is whoever gave the most answers (a tie goes to who went out last; the screen adds "Most answers: N"; nobody answered: "No winner this time."), with the time's up that ended the game once more (its text and "Also fit" only: no Voltorb, burst or pop, since a frozen last frame would stay
 on screen for good, `showArt={false}` on `TimeUpPanel`), a table of answers given and lives lost per player (players who left are listed as "Left"),
 and the hardest category anyone cleared (`party_categories.result = 'cleared'`, highest tier, then the latest round);
 the host gets a red Play again (back to the lobby with the same room and players, where Start deals a new game) and
@@ -153,7 +153,7 @@ everyone a white Leave; guests see "Waiting for the host…". No share button or
 `/party/?mock=game&freeze=1&moment=timeout#KPZW` (a time's up mid-lap; also `moment=out|lap|roundover|cleared|tier`,
 `&early=1`), a whole game with
 `&seconds=7&think=1500`, and `/party/?mock=over&players=8#KPZW` (also `&as=guest`, `&winner=me`, `&hardest=none`,
-`&end=gone`, `&end=none` for a game nobody won).
+`&end=gone`, `&end=none` for a game nobody won, `&end=answers` for a win on most answers).
 
 **Solo** (migration 20261210180000): a host alone in the lobby can press Start. A game that started with exactly one
 seated player is a solo run (`party__solo` on the server, `isSoloGame` in `usePartyController.ts`; a group game that drops

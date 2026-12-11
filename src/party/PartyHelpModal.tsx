@@ -132,7 +132,8 @@ export function PartyHelpModal({ onClose }: PartyHelpModalProps) {
           <p>
             The last player with lives left wins, but they still have to answer: once everyone else is out, they get their
             turn and must name a Pokémon that fits to win. If they run out of time instead, they lose a life and try a new
-            category; if that was their last life, nobody wins. The host can tap <strong>Play again</strong> for a new game with the same
+            category; if that was their last life, the game ends and the player who gave the most answers wins (a tie goes
+            to whoever stayed in longest; if nobody answered, nobody wins). The host can tap <strong>Play again</strong> for a new game with the same
             room and players, or anyone can <strong>Leave</strong>.
           </p>
         </Rule>

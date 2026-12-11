@@ -461,6 +461,11 @@ export function winnerText(winner: GameOverView['winner'], meId: string): string
   return winner.id === meId ? 'You win!' : `${winner.nickname} wins!`
 }
 
+/** The line under a most-answers winner: "Most answers: 4". */
+export function mostAnswersText(winnerRow: Pick<ResultPlayer, 'answers'> | undefined): string | null {
+  return winnerRow ? `Most answers: ${winnerRow.answers}` : null
+}
+
 /** A solo game's headline on the game over screen: how many Pokémon the player named ("You named 7 Pokémon!"). */
 export function soloScoreText(player: Pick<ResultPlayer, 'nickname' | 'answers' | 'isMe'>): string {
   const who = player.isMe ? 'You' : player.nickname
