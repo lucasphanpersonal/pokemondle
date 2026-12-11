@@ -77,6 +77,7 @@ export function GameOverScreen({ view, busy, error, onPlayAgain, onLeave, headin
             />
           )}
           <p className="tx-12 leading-6 [overflow-wrap:anywhere]">{winnerText(winner, view.meId)}</p>
+          {view.byAnswers && <p className="[overflow-wrap:anywhere]">Most answers: {view.players.find((p) => p.isWinner)?.answers ?? 0}</p>}
           <p className="text-ds-frame">
             {view.rounds} {view.rounds === 1 ? 'round' : 'rounds'} played
           </p>

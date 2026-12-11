@@ -160,6 +160,7 @@ describe('toGameOverView', () => {
   it('builds the results: winner, table, hardest cleared category of this game, the final time up', () => {
     const view = toGameOverView('KPZW', stateOf(over, players, deck, []), 'a')!
     expect(view.winner).toEqual({ id: 'b', nickname: 'B', icon: 1 })
+    expect(view.byAnswers).toBe(true)
     expect(view.players.map((p) => [p.id, p.answers, p.livesLost])).toEqual([
       ['b', 7, 1],
       ['a', 6, 3],

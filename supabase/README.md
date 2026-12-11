@@ -306,7 +306,8 @@ cleared or over, so the tier keeps rising lap by lap.
   (and `p_turn_no` matches, if given), so it acts once per turn however many clients call it (the next turn has a new deadline and
   `turn_no`). The turn player loses a life (out at 0), the turn counts as theirs (`round_turns`, `round_fails` + 1) and the deck entry
   is marked `failed`. With nobody left in the turn order (the last one standing ran out on their last life) the game is `over`
-  with no winner (`winner_id` null). With one player left the game goes on: they must still answer to win (above). Otherwise, if everyone in the turn order has had their turn, the round is over and the next round (the next deck entry)
+  and `party__finish` gives the win to the seated player still in the room with the most `answers_given` (a tie: the latest `out_at`,
+  then the lower seat; nobody answered, or a solo game: `winner_id` null; migration 20261211060000). With one player left the game goes on: they must still answer to win (above). Otherwise, if everyone in the turn order has had their turn, the round is over and the next round (the next deck entry)
   starts the same way (next living seat after `round_starter`, not the failed player); if not, the round goes on: the next player in the turn order gets a
   fresh turn in the **same category**. A player who went out or left mid-lap is no longer in the turn order, so they are skipped.
 - **Gone:** leaving, being removed, or no heartbeat for 60 s (cron) takes a player out of the turn order for the rest of the game; they

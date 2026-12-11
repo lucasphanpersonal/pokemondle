@@ -274,6 +274,8 @@ export interface GameOverView {
   isHost: boolean
   /** party_rooms.winner_id's player, or null when nobody was left. */
   winner: Pick<ResultPlayer, 'id' | 'nickname' | 'icon'> | null
+  /** The winner won on most answers (nobody was left standing), not by answering last. */
+  byAnswers?: boolean
   /**
    * A solo game (one seat was handed out): no winner, the screen shows how far the player got instead (their answers and
    * the rounds played) and leaves out the results table.
