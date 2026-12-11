@@ -225,6 +225,10 @@ export interface ClearedEnd {
   /** The cleared round's tier and the new round's: "Now: Hard" shows when they differ. */
   fromTier: TierId | null
   toTier: TierId
+  /** The round's category, the answers said in it and the shared seed: "Also fit" shows a few that nobody said. */
+  category: Category | null
+  saidIds: number[]
+  seed: string
   /** A solo game's answer: a short "Got it!" (SOLO_CLEARED_MS) and the next category, no fanfare or 3, 2, 1. */
   solo?: boolean
 }
@@ -243,6 +247,10 @@ export interface RoundOverEnd {
   last: GameAnswer | null
   /** The ended round's answers, newest first. */
   answers: GameAnswer[]
+  /** The round's category, the answers said in it and the shared seed: "Also fit" shows a few that nobody said. */
+  category: Category | null
+  saidIds: number[]
+  seed: string
   /** Turns that ran out in the round. */
   fails: number
   fromTier: TierId | null

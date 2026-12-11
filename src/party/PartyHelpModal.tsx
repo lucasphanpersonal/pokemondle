@@ -123,6 +123,10 @@ export function PartyHelpModal({ onClose }: PartyHelpModalProps) {
             this one, so the first pick moves round the table, and the categories get harder as the game goes on (
             {TIER_NAMES}).
           </p>
+          <p className="mt-2">
+            At the end of every round (after every answer when you play solo), <strong>Also fit</strong> shows a few other
+            Pokémon that fit the category and nobody named.
+          </p>
         </Rule>
         <Rule title="Winning">
           <p>
@@ -136,7 +140,7 @@ export function PartyHelpModal({ onClose }: PartyHelpModalProps) {
         <Rule title="Playing solo">
           <p>
             The host can tap <strong>Start</strong> with nobody else in the room. Then every turn is yours: each good answer
-            brings the next category straight away (no 3, 2, 1), and the categories get harder every few answers. Running
+            brings the next category straight away (no 3, 2, 1), and the categories get harder as you go, a new tier every five or six answers. Running
             out of time costs a life, and the game ends when your lives are gone. There's no winner: the game over screen
             shows how many Pokémon you named and your best solo run on this device.
           </p>

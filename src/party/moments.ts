@@ -130,6 +130,13 @@ export function toRoundEnd(event: RoomEvent | null | undefined, src: RoundEndSou
       answers,
     }
   }
+  // A lap's end (cleared or over): the round's category, what was said in it and the seed, for "Also fit". The cleared
+  // and round over events carry no "said" list: the answers this browser has (a late last answer re-reads the end).
+  const lapEnd = (round: number, deckNo: number) => ({
+    category: categoryOf(deckNo)?.parts ?? null,
+    saidIds: src.answers.filter((a) => a.round === round).map((a) => a.pokemon_id),
+    seed: alsoFitSeed(src.roomId, src.gameNo, round),
+  })
   if (event.kind === 'cleared') {
     return {
       kind: 'cleared',
@@ -138,6 +145,7 @@ export function toRoundEnd(event: RoomEvent | null | undefined, src: RoundEndSou
       exhausted: event.exhausted === true,
       last: answers.find((a) => a.playerId === event.player_id) ?? null,
       answers,
+      ...lapEnd(event.round, event.deck_no),
       fromTier: categoryOf(event.deck_no)?.tier ?? null,
       toTier: src.currentTier,
       ...(event.solo === true ? { solo: true } : {}),
@@ -151,6 +159,7 @@ export function toRoundEnd(event: RoomEvent | null | undefined, src: RoundEndSou
       exhausted: event.exhausted === true,
       last: answers.find((a) => a.playerId === event.player_id) ?? null,
       answers,
+      ...lapEnd(event.round, event.deck_no),
       fails: typeof event.fails === 'number' ? event.fails : 1,
       fromTier: categoryOf(event.deck_no)?.tier ?? null,
       toTier: src.currentTier,
@@ -160,16 +169,17 @@ export function toRoundEnd(event: RoomEvent | null | undefined, src: RoundEndSou
 }
 
 /**
- * The dataset ids "Also fit" shows when a time's up ends the round: PARTY_CONFIG.alsoFitCount answers that fit and nobody
- * said, picked with the round's shared seed so every screen shows the same ones. None mid-lap: the round goes on in the
- * same category, so showing unsaid answers would hand them to the next player.
+ * The dataset ids "Also fit" shows at the end of every round (a time's up that ends it, a cleared round, a round over and
+ * a solo answer): PARTY_CONFIG.alsoFitCount answers that fit and nobody said, picked with the round's shared seed so
+ * every screen shows the same ones. None mid-lap (a time's up with roundOver false): the round goes on in the same
+ * category, so showing unsaid answers would hand them to the next player.
  */
 export function alsoFitIds(
-  end: Pick<TimeoutEnd, 'category' | 'saidIds' | 'seed' | 'roundOver'> & { answers?: readonly Pick<GameAnswer, 'pokemonId'>[] },
+  end: Pick<TimeoutEnd, 'category' | 'saidIds' | 'seed'> & { roundOver?: boolean; answers?: readonly Pick<GameAnswer, 'pokemonId'>[] },
   dataset: readonly Pokemon[],
   byId: ReadonlyMap<number, Pokemon>,
 ): number[] {
-  if (!end.category || !end.roundOver) return []
+  if (!end.category || end.roundOver === false) return []
   const used = new Set(end.saidIds.filter((id) => byId.has(id)))
   // In a chain, only answers starting with the letter the failed turn needed (the round's answers are newest first).
   const previous = end.answers?.[0] ? (byId.get(end.answers[0].pokemonId) ?? null) : null

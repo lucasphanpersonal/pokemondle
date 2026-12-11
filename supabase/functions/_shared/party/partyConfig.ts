@@ -38,9 +38,9 @@ export interface TierConfig {
 
 export const PARTY_TIERS: readonly TierConfig[] = [
   { id: 'easy', name: 'Easy', fromRound: 1, columns: [1], minPool: 60, maxPool: Infinity, kindWeights: { ability: 0, weak: 0.7, immune: 0.6, resist: 0.5, name: 0.7, move: 0.5, gender: 0.5, evo: 0.7, chain: 1 } },
-  { id: 'medium', name: 'Medium', fromRound: 4, columns: [1, 2], minPool: 20, maxPool: 60, kindWeights: { pair: 32, chain: 0.8, ability: 0.15, weak4: 0.5, resist4: 0.5, letter: 0.6, name: 0.6, move: 0.5, gender: 0.5 }, pairMinPool: 10 },
-  { id: 'hard', name: 'Hard', fromRound: 7, columns: [2], minPool: 10, maxPool: 25, kindWeights: { pair: 15, chain: 1, weak4: 0.6, resist4: 0.6, name: 0.7, immune: 0.7, move: 0.5, gender: 0.5 } },
-  { id: 'expert', name: 'Expert', fromRound: 11, columns: [3], minPool: 6, maxPool: 15, kindWeights: { pair: 3, chain: 0.5, weak: 0.6, weak4: 0.5, resist: 0.6, resist4: 0.5, name: 0.6, move: 0.4, gender: 0.4 } },
+  { id: 'medium', name: 'Medium', fromRound: 6, columns: [1, 2], minPool: 20, maxPool: 60, kindWeights: { pair: 32, chain: 0.8, ability: 0.15, weak4: 0.5, resist4: 0.5, letter: 0.6, name: 0.6, move: 0.5, gender: 0.5 }, pairMinPool: 10 },
+  { id: 'hard', name: 'Hard', fromRound: 11, columns: [2], minPool: 10, maxPool: 25, kindWeights: { pair: 15, chain: 1, weak4: 0.6, resist4: 0.6, name: 0.7, immune: 0.7, move: 0.5, gender: 0.5 } },
+  { id: 'expert', name: 'Expert', fromRound: 17, columns: [3], minPool: 6, maxPool: 15, kindWeights: { pair: 3, chain: 0.5, weak: 0.6, weak4: 0.5, resist: 0.6, resist4: 0.5, name: 0.6, move: 0.4, gender: 0.4 } },
 ]
 
 export const PARTY_CONFIG = {
@@ -126,7 +126,7 @@ export const PARTY_CONFIG = {
   tinyUnderM: 0.5,
   /** Random tries per category before the dealer relaxes its limits (then fails loudly if even that finds nothing). */
   dealAttempts: 3000,
-  /** How many answers "Also fit" lists after a failure. */
+  /** How many answers "Also fit" lists at the end of a round. */
   alsoFitCount: 3,
 }
 
