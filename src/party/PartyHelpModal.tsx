@@ -123,6 +123,10 @@ export function PartyHelpModal({ onClose }: PartyHelpModalProps) {
             this one, so the first pick moves round the table, and the categories get harder as the game goes on (
             {TIER_NAMES}).
           </p>
+          <p className="mt-2">
+            At the end of every round (after every answer when you play solo), <strong>Also fit</strong> shows a few other
+            Pokémon that fit the category and nobody named.
+          </p>
         </Rule>
         <Rule title="Winning">
           <p>

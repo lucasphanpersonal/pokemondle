@@ -79,8 +79,8 @@ import { ClearedPanel, TimeUpPanel } from './RoundMoments.tsx'
  *
  * A time's up or the end of a round (view.roundEnd, from the server's last_event, so every screen shows it) plays over
  * the category card: time's up (~2.5 s, Voltorb bursts; mid-lap the same category comes back and play goes on, at the
- * lap's end "Also fit" shows), round cleared or round over (~1.5 s, naming the answer that ended the round with its
- * sprite); after a round's end the new category slides in. While a round's end plays, the answers list keeps that
+ * lap's end "Also fit" shows), round cleared or round over (5.5 s, naming the answer that ended the round with its
+ * sprite, then "Also fit"); after a round's end the new category slides in. While a round's end plays, the answers list keeps that
  * round's answers (headed "Round N"), so the last answer is never skipped.
  * The panel covers the card's place, so the turn box and search box never move and the next player can type straight
  * away: a moment never blocks input. The panels share the card's grid cell and may take half of the gap above and below

@@ -284,7 +284,13 @@ function endLap(game: MockGame, exhausted: boolean): MockGame {
   const key = roundEndKey(1, game.round)
   const fromTier = game.tier
   // The ended round's answers stay on screen for the banner, which names the one that ended it.
-  const said = { last: game.answers[0] ?? null, answers: game.answers }
+  const said = {
+    last: game.answers[0] ?? null,
+    answers: game.answers,
+    category: game.category,
+    saidIds: game.answers.map((a) => a.pokemonId),
+    seed: alsoFitSeed('mock', 1, game.round),
+  }
   return {
     ...next,
     roundEnd:

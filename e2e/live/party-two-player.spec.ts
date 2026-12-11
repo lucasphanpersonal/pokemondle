@@ -289,6 +289,10 @@ test('two players play a whole game: wrong answer, cleared lap, a full lap after
     expect(pageOf(first).getByTestId('party-answers')).toContainText(queued.name, { timeout: 15_000 }),
   ])
   await expect(pageOf(first).getByTestId('party-answers')).toContainText(firstAnswer.name)
+  // A round everybody got still shows "Also fit" (a few unsaid answers), the same on both screens.
+  const clearedFits = (page: Page) => page.locator('[data-testid=party-moment][data-kind=cleared] [data-testid=party-also-fit-names]')
+  await expect(clearedFits(pageOf(first))).toHaveText(/^Also fit: .+\.$/)
+  await expect(clearedFits(pageOf(second))).toHaveText((await clearedFits(pageOf(first)).textContent()) ?? '')
   const round2 = await waitRoom(roomId, (r) => r.round === 2 && r.last_event?.kind === 'cleared', 'round cleared by the queued answer')
   const said1 = await rest<{ pokemon_id: number; player_id: string }[]>(
     `party_answers?room_id=eq.${roomId}&game_no=eq.${round2.game_no}&round=eq.1&select=pokemon_id,player_id&order=id`,
