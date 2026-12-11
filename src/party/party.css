@@ -135,7 +135,4 @@
  */
 .party-turn.bevel {
   --face: #f8d048;
-  --hi: color-mix(in srgb, var(--face), white 55%);
-  --lo: color-mix(in srgb, var(--face), black 45%);
-  --side: color-mix(in srgb, var(--face), black 12%);
 }
