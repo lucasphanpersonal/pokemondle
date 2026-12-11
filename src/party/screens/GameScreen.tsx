@@ -562,8 +562,9 @@ interface PlayerRailProps {
 /**
  * The players in turn order, as cards with the same rows (sprite, a two-line name, hearts, a status line), so names and
  * hearts line up across the rail.
- * - The player whose turn it is: pressed in, with the still timer icon and "Turn". The countdown itself sits by the
- *   search box on every turn, so the rail passes no deadline.
+ * - The player whose turn it is: pressed in on a gold face (`.party-turn`), with the still timer icon and "Turn", so it
+ *   never relies on colour alone. The countdown itself sits by the search box on every turn, so the rail passes no
+ *   deadline.
  * - Your own card: a "YOU" tag in its corner and a heavier frame (`.party-me`).
  * - Out players: greyed, with ✕ OUT.
  * Phones scroll it sideways (keeping the active player in view); from 768 px it wraps, so everyone shows.
@@ -619,7 +620,7 @@ function RailTile({
       data-status={status}
       aria-current={p.isTurn ? 'true' : undefined}
       className={`bevel relative flex w-[6.5rem] shrink-0 flex-col items-center gap-1 px-2.5 pt-[22px] pb-2.5 text-center tx-9 leading-4 ${
-        p.isTurn ? 'bevel-pressed' : ''
+        p.isTurn ? 'bevel-pressed party-turn' : ''
       } ${p.out ? 'party-out' : ''} ${p.isMe ? 'party-me' : ''}`}
       data-me={p.isMe ? 'true' : undefined}
     >

@@ -127,3 +127,15 @@
     inset 6px 0 0 0 var(--side),
     inset -6px 0 0 0 var(--side);
 }
+
+/*
+ * The player whose turn it is: pressed in AND a gold face, like the highlighted block in a Platinum menu, so the turn
+ * reads at a glance across the room. Ink text on this gold is about 10:1. The pressed bevel and the "Turn" line under the
+ * hearts stay, so it never relies on colour alone. Only the face changes, so nothing on the card moves.
+ */
+.party-turn.bevel {
+  --face: #f8d048;
+  --hi: color-mix(in srgb, var(--face), white 55%);
+  --lo: color-mix(in srgb, var(--face), black 45%);
+  --side: color-mix(in srgb, var(--face), black 12%);
+}
