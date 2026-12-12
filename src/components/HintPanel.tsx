@@ -3,6 +3,7 @@ import { HINT_NAMES, type HintId } from '../lib/hints'
 import { playSound } from '../lib/sound'
 import { HINT_GUARD_MS } from './HintPrompt'
 import { PixelBulb } from './PixelBulb'
+import { noOrphan } from '../lib/tileText'
 
 export type HintState = 'locked' | 'ready' | 'taken' | 'over'
 
@@ -75,7 +76,7 @@ function HintEntry({ row, onTake }: { row: HintRow; onTake: (id: HintId) => void
     const left = row.guessesLeft === 1 ? '1 more guess to go' : `${row.guessesLeft} more guesses to go`
     return (
       <p className="tx-9 leading-5">
-        Unlocks after {row.after} guesses. {left}.
+        {noOrphan(`Unlocks after ${row.after} guesses. ${left}.`)}
       </p>
     )
   }

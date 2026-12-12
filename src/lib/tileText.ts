@@ -137,3 +137,11 @@ export function abilityColumnFit(guesses: readonly Pokemon[], feedback: readonly
     { chars: 1, piece: 1 },
   )
 }
+
+/**
+ * Joins a sentence's last two words with a no-break space, so a narrow side panel never leaves a lone short word on the
+ * last line ("Its base stat total is / 485!", "from Gen / 1!"). The same rule the old Gen hint kept with "Gen\u00A04!".
+ */
+export function noOrphan(text: string): string {
+  return text.replace(/ (\S+)$/, '\u00A0$1')
+}
