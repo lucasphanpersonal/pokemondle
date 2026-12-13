@@ -310,7 +310,8 @@ supabase/migrations/20261128160000_party_deck_off_realtime.sql  Party: the dealt
   of the screen, under **◀ TYPES** (see Side tabs below), so they never crowd the main page. Its **Hints** panel
   (`src/components/HintPanel.tsx`) lists all four, each under its name with the pixel bulb (`PixelBulb.tsx`): locked
   ("Unlocks after 8 guesses. 1 more guess to go."), then a red **Show hint** button with the same 0.5 s guard, then the
-  hint itself for the rest of the game.
+  hint itself for the rest of the game. Every line in the panel joins its last two words with a no-break space
+  (`noOrphan` in `src/lib/tileText.ts`), so a narrow panel never leaves "485!" or "go." alone on the last line.
   Once the Gen hint is taken the tab itself reads **◀ GEN N**. A finished game shows "Not used this game." for hints
   not taken. The save gets `hinted: true` and `hints` (the ids taken, in order), the result screen shows **Used the Gen
   hint** (one hint) or **Used N hints**, and History marks the game with a bulb. A hinted win still counts as a win and

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { hintAfter, letterText, rarityText, statsText, type HintId } from '../lib/hints'
+import { noOrphan } from '../lib/tileText'
 import type { Pokemon } from '../types/pokemon'
 import type { HintRow, HintState } from './HintPanel'
 
@@ -18,10 +19,10 @@ export function hintOfferText(id: HintId, guesses: number): string {
 
 /** The hint as one sentence: the pop-up's reply and the panel's text for screen readers. */
 export function hintSentence(id: HintId, target: Pokemon): string {
-  if (id === 'rarity') return rarityText(target)
+  if (id === 'rarity') return noOrphan(rarityText(target))
   if (id === 'gen') return `This Pokémon is from Gen ${target.generation}!`
-  if (id === 'stats') return statsText(target)
-  return letterText(target)
+  if (id === 'stats') return noOrphan(statsText(target))
+  return noOrphan(letterText(target))
 }
 
 /** The pop-up's reply once a hint is taken: the hint, and where it stays. */
@@ -58,6 +59,6 @@ export function hintRows({
     if (state === 'taken') {
       value = <p>{hintSentence(id, target)}</p>
     }
-    return { id, state, after, guessesLeft: Math.max(0, after - guesses.length), offer: OFFERS[id], value }
+    return { id, state, after, guessesLeft: Math.max(0, after - guesses.length), offer: noOrphan(OFFERS[id]), value }
   })
 }
