@@ -237,7 +237,8 @@ async function main() {
       type2,
       generation,
       height: p.height / 10,
-      weight: p.weight / 10,
+      // PokéAPI gives every G-Max the same placeholder 1000 kg (the games list no weight), so use the base form's.
+      weight: (formCategory === 'gmax' ? base.weight : p.weight) / 10,
       color: species.color.name[0].toUpperCase() + species.color.name.slice(1),
       abilities,
       eggGroups: eggGroupNames(species),
