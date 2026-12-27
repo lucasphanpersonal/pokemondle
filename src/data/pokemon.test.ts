@@ -32,6 +32,12 @@ describe('pokemon.json', () => {
       expect([1, 2, 3]).toContain(p.evolutionStage)
     }
   })
+  it("gives G-Max forms their base form's weight, not PokéAPI's 1000 kg placeholder", () => {
+    for (const p of data.filter((q) => q.formCategory === 'gmax')) {
+      const base = data.find((q) => q.dexNumber === p.dexNumber && q.formCategory === 'base')!
+      expect(p.weight, p.name).toBe(base.weight)
+    }
+  })
   it('lists egg groups as display names, shared by a species and its forms', () => {
     const allowed = new Set(['Monster', 'Water 1', 'Bug', 'Flying', 'Ground', 'Fairy', 'Plant', 'Human-Like', 'Water 3', 'Mineral', 'Amorphous', 'Water 2', 'Ditto', 'Dragon', 'Undiscovered'])
     for (const p of data) {

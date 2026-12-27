@@ -542,6 +542,8 @@ Endless hints.
 Known data quirks:
 - Colour comes from the species, so forms share it (Alolan Vulpix is listed as Brown, like Vulpix).
 - Eternamax Eternatus has no official weight and is stored as 0.
+- The games list no Gigantamax weights either, and PokéAPI fills them all with a 1000 kg placeholder, so each G-Max
+  entry uses its base form's weight instead. Heights are PokéAPI's own.
 - Rarity, genderless and evolution methods come from the species, so forms share them (Galarian Slowpoke is listed as
   evolving by trade, like Slowpoke). Megas and G-Max never evolve, so their `evolvesBy` is empty.
 - Forms with no move or ability data on PokéAPI yet use their base species' moves or abilities.

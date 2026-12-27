@@ -42,7 +42,7 @@ export interface Pokemon {
   generation: number
   /** Height in metres. */
   height: number
-  /** Weight in kilograms. */
+  /** Weight in kilograms. G-Max entries carry their base form's weight (they have no official one). */
   weight: number
   color: string
   evolutionStage: EvolutionStage
